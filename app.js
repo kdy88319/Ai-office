@@ -2025,6 +2025,13 @@
   }
 
   /* -- 사람이 읽는 요약 (검색 결과 카드 · 프롬프트 공용) -- */
+  function gsSkills(list) {
+    return (list || []).filter(function (s) {
+      var n = String((s && s[0]) || '');
+      return n && !/몬스터 기술일 경우|확인 필요|^\d+$/.test(n);
+    });
+  }
+
   function gsMonsterFacts(m) {
     var f = [];
     if (m.k) f.push(m.k);
@@ -2032,7 +2039,7 @@
     var where = [];
     if (m.co) where.push(m.co);
     if (m.r) where.push(m.r);
-    if (m.sp && m.sp !== m.r) where.push(m.sp);
+    if (m.sp && m.sp !== m.r && m.sp.indexOf(m.r || '\u0000') !== 0) where.push(m.sp);
     if (where.length) f.push(where.join(' '));
     if (m.e !== undefined) f.push('필요레벨 ' + m.e);
     if (m.hp !== undefined) f.push('체력 ' + gsNum(m.hp));
@@ -2080,8 +2087,9 @@
     } else if (m.dg && m.dg.length) {
       lines.push('  도감 드랍(확률 없음): ' + m.dg.join(', '));
     }
-    if (m.sk && m.sk.length) {
-      var sk = m.sk.slice(0, 8).map(function (s) { return s[0] + (s[1] ? '(' + s[1] + ')' : ''); });
+    var skList = gsSkills(m.sk);
+    if (skList.length) {
+      var sk = skList.slice(0, 8).map(function (s) { return s[0] + (s[1] ? '(' + s[1] + ')' : ''); });
       lines.push('  사용 스킬: ' + sk.join(', '));
     }
     if (m.ref) lines.push('  참조: ' + m.ref);
@@ -2226,9 +2234,10 @@
         body += '<div class="gs-block"><h4>도감 드랍 (확률 없음)</h4><ul class="gs-list">' +
           o.dg.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul></div>';
       }
-      if (o.sk && o.sk.length) {
+      var skList = gsSkills(o.sk);
+      if (skList.length) {
         body += '<div class="gs-block"><h4>사용 스킬</h4><ul class="gs-list">' +
-          o.sk.slice(0, 12).map(function (s) { return '<li>' + esc(s[0]) + '</li>'; }).join('') + '</ul></div>';
+          skList.slice(0, 12).map(function (s) { return '<li>' + esc(s[0]) + '</li>'; }).join('') + '</ul></div>';
       }
     } else if (e.t === 'i') {
       body += '<div class="gs-stats">' + gsStatChips(gsItemFacts(o)) + '</div>';
@@ -2336,7 +2345,12 @@
     if (ta) {
       ta.value = text;
       autoGrow(ta);
-      ta.focus();
+      if (assistAvailable(chatTarget())) ta.focus();
+    }
+    if (!hasAnyKey()) {
+      toast('질문은 채워 뒀어요. Gemini 키를 연결하면 바로 보낼 수 있어요 ✦');
+      setTimeout(openSettings, 400);
+      return;
     }
     toast('비서에게 물어볼 내용을 채웠어요 ✦');
   }
