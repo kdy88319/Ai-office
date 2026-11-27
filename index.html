@@ -6,6 +6,9 @@
 <meta name="theme-color" content="#f7efe4">
 <title>동연 AI 오피스 · 미로 비서실</title>
 <meta name="description" content="동연님 전용 AI 오피스 — 본부 맵, 회의실, 지휘실, 라운지, 대시보드, 캘린더, AI 한도, 로또.">
+<meta property="og:title" content="동연 AI 오피스 · 미로 비서실">
+<meta property="og:description" content="본부 맵에서 봇들과 함께 일하고, 방마다 메모와 일정을 모아 두는 동연님 전용 오피스.">
+<meta property="og:type" content="website">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23e08a6b'/%3E%3Ctext x='50' y='72' font-size='58' text-anchor='middle'%3E%F0%9F%8F%A2%3C/text%3E%3C/svg%3E">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
@@ -181,7 +184,7 @@
           </div>
           <form class="inline-form" id="linkForm">
             <input type="text" id="linkName" maxlength="24" placeholder="이름 (예: 네이버페이)" autocomplete="off">
-            <input type="url" id="linkUrl" maxlength="300" placeholder="주소 (pay.naver.com)" autocomplete="off">
+            <input type="text" inputmode="url" id="linkUrl" maxlength="300" placeholder="주소 (pay.naver.com)" autocomplete="off">
             <button class="btn primary" type="submit">추가</button>
           </form>
           <ul class="link-list" id="linkList"></ul>

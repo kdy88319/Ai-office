@@ -348,8 +348,8 @@
       var b = {
         el: el,
         room: def.room,
-        x: z.x[0] + Math.random() * (z.x[1] - z.x[0]),
-        y: z.y[0] + Math.random() * (z.y[1] - z.y[0]),
+        x: (z.x[0] + Math.random() * (z.x[1] - z.x[0])) / 100,
+        y: (z.y[0] + Math.random() * (z.y[1] - z.y[0])) / 100,
         vx: (Math.random() < 0.5 ? -1 : 1) * (0.012 + Math.random() * 0.018),
         vy: (Math.random() < 0.5 ? -1 : 1) * (0.008 + Math.random() * 0.014),
         minX: z.x[0] / 100, maxX: z.x[1] / 100,
@@ -464,7 +464,7 @@
 
     var list = $('#memoList');
     if (!memos.length) {
-      list.innerHTML = '<div class="empty"><b>아직 메모가 없어요</b>' + esc(room.name) + '의 첫 메모를 남겨 보세요.</div>';
+      list.innerHTML = '<div class="empty-state"><b>아직 메모가 없어요</b>' + esc(room.name) + '의 첫 메모를 남겨 보세요.</div>';
       return;
     }
     list.innerHTML = memos.map(function (m) {
@@ -528,7 +528,7 @@
     $('#todoBar').style.width = (todos.length ? Math.round(done / todos.length * 100) : 0) + '%';
 
     if (!todos.length) {
-      list.innerHTML = '<li class="empty"><b>오늘 할 일이 비어 있어요</b>첫 할 일을 추가해 보세요.</li>';
+      list.innerHTML = '<li class="empty-state"><b>오늘 할 일이 비어 있어요</b>첫 할 일을 추가해 보세요.</li>';
       return;
     }
     list.innerHTML = todos.map(function (t) {
@@ -567,7 +567,7 @@
     var list = $('#linkList');
     $('#linkCount').textContent = state.links.length;
     if (!state.links.length) {
-      list.innerHTML = '<li class="empty"><b>링크가 없어요</b>자주 쓰는 사이트를 추가해 보세요.</li>';
+      list.innerHTML = '<li class="empty-state"><b>링크가 없어요</b>자주 쓰는 사이트를 추가해 보세요.</li>';
       return;
     }
     list.innerHTML = state.links.map(function (l) {
@@ -649,7 +649,7 @@
     $('#dayCount').textContent = evs.length;
     var list = $('#eventList');
     if (!evs.length) {
-      list.innerHTML = '<li class="empty"><b>이날 일정이 없어요</b>아래에 일정이나 메모를 추가해 보세요.</li>';
+      list.innerHTML = '<li class="empty-state"><b>이날 일정이 없어요</b>아래에 일정이나 메모를 추가해 보세요.</li>';
       return;
     }
     list.innerHTML = evs.map(function (e) {
@@ -699,7 +699,7 @@
       var pct = clamp(Math.round(it.value / it.max * 100), 0, 100);
       return '<div class="gauge">' +
         '<div class="gauge-top"><span aria-hidden="true">' + it.icon + '</span>' + esc(it.label) +
-        '<span class="value">' + it.value + '/' + it.max + esc(it.unit) + '</span></div>' +
+        '<span class="value">' + it.value + ' / ' + it.max + ' ' + esc(it.unit) + '</span></div>' +
         '<div class="gauge-bar" role="progressbar" aria-valuemin="0" aria-valuemax="' + it.max +
         '" aria-valuenow="' + it.value + '" aria-label="' + esc(it.label) + '"><i style="width:' + pct + '%"></i></div>' +
         '<div class="gauge-ctrl"><span class="gauge-unit">' + pct + '% 사용</span>' +
@@ -714,7 +714,7 @@
     $('#aiMemoCount').textContent = memos.length;
     var list = $('#aiMemos');
     if (!memos.length) {
-      list.innerHTML = '<li class="empty"><b>사용 메모가 없어요</b>오늘 쓴 양이나 아낄 계획을 적어 보세요.</li>';
+      list.innerHTML = '<li class="empty-state"><b>사용 메모가 없어요</b>오늘 쓴 양이나 아낄 계획을 적어 보세요.</li>';
     } else {
       list.innerHTML = memos.map(function (m) {
         return '<li class="memo-item"><div class="memo-body"><p>' + esc(m.text) + '</p>' +
@@ -775,7 +775,7 @@
     var list = $('#lottoList');
     $('#lottoCount').textContent = state.lotto.length;
     if (!state.lotto.length) {
-      list.innerHTML = '<li class="empty"><b>저장한 번호가 없어요</b>위에서 번호를 뽑아 보세요.</li>';
+      list.innerHTML = '<li class="empty-state"><b>저장한 번호가 없어요</b>위에서 번호를 뽑아 보세요.</li>';
       return;
     }
     list.innerHTML = state.lotto.map(function (l) {
@@ -806,7 +806,7 @@
 
     var list = $('#bellList');
     if (!state.activity.length) {
-      list.innerHTML = '<li class="empty">새 알림이 없어요</li>';
+      list.innerHTML = '<li class="empty-state">새 알림이 없어요</li>';
       return;
     }
     list.innerHTML = state.activity.slice(0, 20).map(function (a) {
