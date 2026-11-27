@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="clay" data-motion="on">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7efe4">
+<title>동연 AI 오피스 · 미로 비서실</title>
+<meta name="description" content="동연님 전용 AI 오피스 — 본부 맵, 회의실, 지휘실, 라운지, 대시보드, 캘린더, AI 한도, 로또.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='24' fill='%23e08a6b'/%3E%3Ctext x='50' y='72' font-size='58' text-anchor='middle'%3E%F0%9F%8F%A2%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="orbs" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<div class="app">
+  <!-- ================= HEADER ================= -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="avatar" aria-hidden="true">
+        <span>동</span>
+        <i class="status-dot"></i>
+      </div>
+      <div class="brand-text">
+        <h1>동연 AI 오피스</h1>
+        <p><span class="live-dot"></span>동연님 전용</p>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <button class="icon-btn bell" id="bellBtn" aria-label="알림" aria-expanded="false">
+        <span aria-hidden="true">🔔</span>
+        <i class="badge" id="bellCount" hidden></i>
+      </button>
+
+      <div class="seg" id="themeSeg" role="group" aria-label="테마 선택">
+        <button type="button" data-theme-btn="basic" aria-label="기본 테마"><span aria-hidden="true">🏛️</span>기본</button>
+        <button type="button" data-theme-btn="clay" aria-label="클레이 테마"><span aria-hidden="true">🧸</span>클레이</button>
+      </div>
+
+      <button type="button" class="motion-btn" id="motionBtn" aria-pressed="true">
+        <span class="spark" aria-hidden="true">✨</span><span class="motion-label">움직임 ON</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ================= TABS ================= -->
+  <nav class="tabs" id="tabs" aria-label="오피스 메뉴">
+    <button type="button" class="tab-btn is-active" data-tab="map"><span aria-hidden="true">🗺️</span>맵</button>
+    <button type="button" class="tab-btn" data-tab="rooms"><span aria-hidden="true">🏛️</span>회의실</button>
+    <button type="button" class="tab-btn" data-tab="dashboard"><span aria-hidden="true">📊</span>대시보드</button>
+    <button type="button" class="tab-btn" data-tab="calendar"><span aria-hidden="true">📅</span>캘린더</button>
+    <button type="button" class="tab-btn" data-tab="ai"><span aria-hidden="true">⚡</span>AI한도</button>
+    <button type="button" class="tab-btn" data-tab="lotto"><span aria-hidden="true">🎯</span>로또</button>
+  </nav>
+
+  <main>
+    <!-- ================= MAP ================= -->
+    <section class="panel is-active" data-panel="map" aria-label="본부 오피스 맵">
+      <div class="welcome">
+        <div class="welcome-copy">
+          <p class="eyebrow" id="welcomeDate">11월 27일 금요일</p>
+          <h2 id="welcomeTitle">좋은 아침이에요, 동연님 🌤️</h2>
+          <p class="welcome-sub">오늘도 본부의 봇들이 동연님을 기다리고 있어요.</p>
+        </div>
+        <div class="welcome-art" aria-hidden="true">🧸</div>
+      </div>
+
+      <div class="section-head">
+        <div>
+          <h2>본부 오피스</h2>
+          <p>공간을 눌러 들어가 보세요. 방마다 봇들이 일하고 있어요.</p>
+        </div>
+        <div class="chips">
+          <span class="chip">🏢 3개 방 가동</span>
+          <span class="chip">👥 <b id="botCount">14</b>명 ON</span>
+          <span class="chip clock" id="clockChip">🕘 오전 9:58</span>
+        </div>
+      </div>
+
+      <div class="map-tools">
+        <div class="mini-seg" role="group" aria-label="맵 테마">
+          <button type="button" data-theme-btn="basic" aria-label="기본 테마"><span aria-hidden="true">🏛️</span>기본</button>
+          <button type="button" data-theme-btn="clay" aria-label="클레이 테마"><span aria-hidden="true">🧸</span>클레이</button>
+        </div>
+        <button type="button" class="mini-chip" id="motionBtn2"><span aria-hidden="true">✨</span><span class="motion-label">움직임 ON</span></button>
+        <span class="mini-chip soft">💡 라벨을 누르면 방으로 들어가요</span>
+      </div>
+
+      <div class="map" id="map">
+        <picture class="map-bg" data-bg="basic">
+          <source srcset="assets/office-basic.webp" type="image/webp">
+          <img src="assets/office-basic.png" alt="본부 오피스 기본 테마 배경">
+        </picture>
+        <picture class="map-bg" data-bg="clay">
+          <source srcset="assets/office-clay.webp" type="image/webp">
+          <img src="assets/office-clay.png" alt="본부 오피스 클레이 테마 배경">
+        </picture>
+
+        <button type="button" class="zone" data-room="meeting" tabindex="-1" style="--zx:2.5%;--zy:8%;--zw:29%;--zh:74%" aria-label="대회의실 구역"></button>
+        <button type="button" class="zone" data-room="command" tabindex="-1" style="--zx:32%;--zy:11%;--zw:38%;--zh:79%" aria-label="미로 지휘실 구역"></button>
+        <button type="button" class="zone" data-room="lounge" tabindex="-1" style="--zx:71.5%;--zy:10%;--zw:26%;--zh:82%" aria-label="핫딜 &amp; 수다 라운지를 둘러싼 라운지 구역"></button>
+
+        <div class="bots" id="bots" aria-hidden="true"></div>
+
+        <button type="button" class="zone-label" data-room="meeting" style="--x:14%;--y:42%"><span aria-hidden="true">🏛️</span>대회의실</button>
+        <button type="button" class="zone-label" data-room="command" style="--x:50%;--y:57%"><span aria-hidden="true">🧭</span>미로 지휘실</button>
+        <button type="button" class="zone-label lounge-label" data-room="lounge" style="--x:82%;--y:40%"><span aria-hidden="true">☕</span>핫딜 &amp; 수다 라운지</button>
+      </div>
+      <p class="map-hint">클릭 공간을 열면 지시 · 메모 · 회의가 이어집니다</p>
+
+      <div class="section-head tight">
+        <h2>지금 본부에서는</h2>
+        <span class="section-note" id="roomNote">방 3곳 · 봇 14명 근무 중</span>
+      </div>
+      <div class="room-cards" id="roomCards"></div>
+    </section>
+
+    <!-- ================= ROOMS ================= -->
+    <section class="panel" data-panel="rooms" aria-label="회의실과 방 메모">
+      <div class="room-tabs" id="roomTabs">
+        <button type="button" data-room="meeting"><span aria-hidden="true">🏛️</span>대회의실</button>
+        <button type="button" data-room="command"><span aria-hidden="true">🧭</span>미로 지휘실</button>
+        <button type="button" data-room="lounge"><span aria-hidden="true">☕</span>라운지</button>
+      </div>
+
+      <div class="room-head" id="roomHead">
+        <div class="room-icon" id="roomIcon" aria-hidden="true">🏛️</div>
+        <div class="room-head-copy">
+          <h2 id="roomName">대회의실</h2>
+          <p id="roomDesc">회의 안건과 결정 사항을 모으는 방이에요.</p>
+        </div>
+        <div class="room-stat">
+          <b id="roomMemoCount">0</b>
+          <span>메모</span>
+        </div>
+      </div>
+
+      <form class="memo-form" id="memoForm">
+        <label for="memoInput" class="form-label" id="memoLabel">새 메모</label>
+        <textarea id="memoInput" rows="3" maxlength="600" placeholder="회의 안건, 지시사항, 아이디어를 남겨 보세요."></textarea>
+        <div class="form-row">
+          <span class="hint">Ctrl / ⌘ + Enter 로 저장</span>
+          <button class="btn primary" type="submit">메모 저장</button>
+        </div>
+      </form>
+
+      <div class="list-head">
+        <h3>방 메모 <span class="count-pill" id="memoCountPill">0</span></h3>
+        <button type="button" class="btn ghost small" id="clearMemos">전체 지우기</button>
+      </div>
+      <div class="memo-list" id="memoList"></div>
+    </section>
+
+    <!-- ================= DASHBOARD ================= -->
+    <section class="panel" data-panel="dashboard" aria-label="대시보드">
+      <div class="page-head">
+        <h2>대시보드</h2>
+        <p id="dashDate">2026년 11월 27일 금요일</p>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <h3>✅ 오늘의 할 일</h3>
+            <span class="count-pill" id="todoCount">0 / 0</span>
+          </div>
+          <div class="progress" aria-hidden="true"><i id="todoBar" style="width:0%"></i></div>
+          <form class="inline-form" id="todoForm">
+            <input type="text" id="todoInput" maxlength="120" placeholder="할 일을 입력하고 Enter" autocomplete="off">
+            <button class="btn primary" type="submit">추가</button>
+          </form>
+          <ul class="todo-list" id="todoList"></ul>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>🔖 자주 가는 링크</h3>
+            <span class="count-pill" id="linkCount">0</span>
+          </div>
+          <form class="inline-form" id="linkForm">
+            <input type="text" id="linkName" maxlength="24" placeholder="이름 (예: 네이버페이)" autocomplete="off">
+            <input type="url" id="linkUrl" maxlength="300" placeholder="주소 (pay.naver.com)" autocomplete="off">
+            <button class="btn primary" type="submit">추가</button>
+          </form>
+          <ul class="link-list" id="linkList"></ul>
+          <p class="fine">링크는 새 탭에서 열려요. 자주 쓰는 곳을 모아 두세요.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= CALENDAR ================= -->
+    <section class="panel" data-panel="calendar" aria-label="캘린더">
+      <div class="page-head">
+        <h2>캘린더</h2>
+        <p>날짜를 누르면 그날의 일정을 적을 수 있어요.</p>
+      </div>
+
+      <div class="cal-layout">
+        <div class="card cal-card">
+          <div class="cal-head">
+            <button type="button" class="icon-btn" id="calPrev" aria-label="이전 달">‹</button>
+            <h3 id="calTitle">2026년 11월</h3>
+            <div class="cal-head-right">
+              <button type="button" class="btn ghost small" id="calToday">오늘</button>
+              <button type="button" class="icon-btn" id="calNext" aria-label="다음 달">›</button>
+            </div>
+          </div>
+          <div class="cal-week" aria-hidden="true">
+            <span class="sun">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="sat">토</span>
+          </div>
+          <div class="cal-grid" id="calGrid" aria-label="월간 달력"></div>
+        </div>
+
+        <div class="card day-card">
+          <div class="card-head">
+            <h3 id="dayTitle">11월 27일 (금)</h3>
+            <span class="count-pill" id="dayCount">0</span>
+          </div>
+          <form class="inline-form" id="eventForm">
+            <input type="text" id="eventInput" maxlength="120" placeholder="일정이나 메모를 입력" autocomplete="off">
+            <button class="btn primary" type="submit">추가</button>
+          </form>
+          <ul class="event-list" id="eventList"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= AI QUOTA ================= -->
+    <section class="panel" data-panel="ai" aria-label="AI 한도 트래커">
+      <div class="page-head">
+        <h2>AI 한도</h2>
+        <p>오늘의 사용량을 직접 기록하는 수동 트래커예요.</p>
+      </div>
+
+      <div class="grid-2 ai-grid">
+        <div class="card">
+          <div class="card-head">
+            <h3>⚡ 오늘의 사용량</h3>
+            <button type="button" class="btn ghost small" id="aiReset">초기화</button>
+          </div>
+          <div class="gauges" id="gauges"></div>
+          <p class="fine">＋ / － 로 사용량을 조정하고, 필요하면 초기화하세요. 값은 이 브라우저에만 저장됩니다.</p>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h3>📝 사용 메모</h3>
+            <span class="count-pill" id="aiMemoCount">0</span>
+          </div>
+          <form class="stack-form" id="aiMemoForm">
+            <textarea id="aiMemoInput" rows="3" maxlength="300" placeholder="예: 이미지 4장 생성, 다음 주까지 크레딧 아껴 두기"></textarea>
+            <div class="form-row">
+              <span class="hint">짧게 남겨도 좋아요</span>
+              <button class="btn primary" type="submit">기록</button>
+            </div>
+          </form>
+          <ul class="memo-list compact" id="aiMemos"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= LOTTO ================= -->
+    <section class="panel" data-panel="lotto" aria-label="로또 번호 추천">
+      <div class="page-head">
+        <h2>로또</h2>
+        <p>재미로 즐기는 번호 추천기예요. 당첨을 보장하지 않아요. 🍀</p>
+      </div>
+
+      <div class="lotto-hero">
+        <p class="lotto-kicker">오늘의 행운 번호</p>
+        <div class="lotto-balls" id="lottoBalls">
+          <span class="ball empty">?</span><span class="ball empty">?</span><span class="ball empty">?</span>
+          <span class="ball empty">?</span><span class="ball empty">?</span><span class="ball empty">?</span>
+        </div>
+        <div class="lotto-actions">
+          <button type="button" class="btn primary big" id="genBtn">🎲 번호 추천 받기</button>
+        </div>
+        <p class="fine center" id="lottoHint">번호를 뽑으면 자동으로 저장돼요. 최근 20개까지 보관합니다.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>🗂️ 저장한 번호</h3>
+          <span class="count-pill" id="lottoCount">0</span>
+        </div>
+        <ul class="lotto-list" id="lottoList"></ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <p><b>동연 AI 오피스</b> · 미로 비서실</p>
+    <p class="fine">모든 메모와 설정은 이 브라우저(localStorage)에만 저장돼요.</p>
+    <button type="button" class="btn ghost small" id="resetAll">처음 상태로 되돌리기</button>
+  </footer>
+</div>
+
+<!-- notifications -->
+<div class="popover" id="bellPop" hidden>
+  <div class="pop-head">
+    <h3>알림</h3>
+    <button type="button" class="btn ghost small" id="bellClear">모두 읽음</button>
+  </div>
+  <ul id="bellList"></ul>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<noscript><p class="noscript">이 앱은 JavaScript가 필요해요. 브라우저 설정에서 JavaScript를 켜 주세요.</p></noscript>
+
+<script src="app.js"></script>
+</body>
+</html>
