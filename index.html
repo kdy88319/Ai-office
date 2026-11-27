@@ -59,6 +59,7 @@
     <button type="button" class="tab-btn" data-tab="rooms"><span aria-hidden="true">🏛️</span>회의실</button>
     <button type="button" class="tab-btn" data-tab="dashboard"><span aria-hidden="true">📊</span>대시보드</button>
     <button type="button" class="tab-btn" data-tab="calendar"><span aria-hidden="true">📅</span>캘린더</button>
+    <button type="button" class="tab-btn" data-tab="gersang"><span aria-hidden="true">🎮</span>거상</button>
     <button type="button" class="tab-btn" data-tab="ai"><span aria-hidden="true">⚡</span>AI한도</button>
     <button type="button" class="tab-btn" data-tab="lotto"><span aria-hidden="true">🎯</span>로또</button>
   </nav>
@@ -197,7 +198,7 @@
           <button type="button" data-target="a3"><span aria-hidden="true">🎨</span>비서 3</button>
         </div>
 
-        <p class="channel-note">🪄 비서 1·2·3은 등록한 Gemini 키와 모델로 답합니다. 비서별로 키를 따로 넣으면 무료 한도를 나눠 쓸 수 있어요. 실제 계정 조회·주문은 피클 앱에서 진행해 주세요.</p>
+        <p class="channel-note">🪄 비서 1·2·3은 등록한 Gemini 키와 모델로 답합니다. 질문에 거상 몬스터·아이템 이름이 나오면 거상 DB를 먼저 찾아 실제 수치를 인용해 답해요. 비서별로 키를 따로 넣으면 무료 한도를 나눠 쓸 수 있어요. 실제 계정 조회·주문은 피클 앱에서 진행해 주세요.</p>
 
         <div class="chat-log" id="chatLog" role="log" aria-live="polite" aria-label="AI 대화 내용"></div>
 
@@ -304,6 +305,56 @@
           <ul class="event-list" id="eventList"></ul>
         </div>
       </div>
+    </section>
+
+    <!-- ================= GERSANG DB ================= -->
+    <section class="panel" data-panel="gersang" aria-label="거상 DB 검색">
+      <div class="page-head">
+        <h2>거상 DB</h2>
+        <p>클라이언트 원본 데이터에서 몬스터·아이템·스킬·맵·확률표를 바로 찾고, 찾은 내용을 비서에게 그대로 물어보세요.</p>
+      </div>
+
+      <div class="card gs-card">
+        <div class="gs-head">
+          <div class="gs-title">
+            <span class="gs-mark" aria-hidden="true">🎮</span>
+            <div>
+              <h3>거상 통합 정보</h3>
+              <p>기준일 2026-11-23 · 클라이언트 데이터 + 공식 홈페이지</p>
+            </div>
+          </div>
+          <span class="status-pill" id="gsReady">불러오는 중…</span>
+        </div>
+
+        <form class="gs-form" id="gsForm" role="search">
+          <input type="search" id="gsQuery" placeholder="몬스터·아이템·스킬·맵 이름 (예: 도철, 하급정수, 만월도끼춤)" autocomplete="off" spellcheck="false" aria-label="거상 DB 검색어">
+          <button class="btn primary" type="submit">검색</button>
+        </form>
+
+        <div class="gs-filters" id="gsFilters" role="group" aria-label="자료 종류">
+          <button type="button" data-gs-type="all" class="is-active">전체</button>
+          <button type="button" data-gs-type="m">몬스터</button>
+          <button type="button" data-gs-type="i">아이템</button>
+          <button type="button" data-gs-type="s">스킬</button>
+          <button type="button" data-gs-type="p">맵</button>
+          <button type="button" data-gs-type="t">확률표</button>
+          <button type="button" data-gs-type="f">공식</button>
+        </div>
+
+        <div class="gs-chips" id="gsChips">
+          <span>자주 찾는</span>
+          <button type="button" data-gs-q="도철">도철</button>
+          <button type="button" data-gs-q="하급정수">하급정수</button>
+          <button type="button" data-gs-q="만월도끼춤">만월도끼춤</button>
+          <button type="button" data-gs-q="장비 강화확률">장비 강화확률</button>
+          <button type="button" data-gs-q="대둔산">대둔산</button>
+          <button type="button" data-gs-q="광우">광우</button>
+        </div>
+
+        <p class="fine" id="gsHint">비서 1·2·3과 대회의실은 질문에서 몬스터·아이템 이름을 찾아 이 DB를 자동으로 참고해 답해요.</p>
+      </div>
+
+      <div class="gs-results" id="gsResults" aria-live="polite"></div>
     </section>
 
     <!-- ================= AI QUOTA ================= -->

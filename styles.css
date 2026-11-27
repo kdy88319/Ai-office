@@ -182,7 +182,7 @@ html[data-motion="off"] .motion-btn .spark { animation: none; opacity: .45; }
 
 /* ---------------- tabs ---------------- */
 .tabs {
-  display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px;
+  display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px;
   margin: 12px 0 18px; padding: 8px;
   background: var(--card); border: 1px solid var(--line);
   border-radius: 20px; box-shadow: var(--shadow-sm);
@@ -1027,6 +1027,111 @@ input[id$="ModelCustom"] { margin-top: 2px; }
 .connect-desc { position: relative; margin: 0 0 12px; font-size: 13px; line-height: 1.6; color: var(--muted); }
 .connect-row { position: relative; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
+/* ---------------- 거상 DB ---------------- */
+.gs-card { position: relative; overflow: hidden; margin-bottom: 14px; }
+.gs-card::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(260px 180px at 100% 0%, rgba(126, 176, 92, .16), transparent 72%);
+}
+.gs-head {
+  position: relative; display: flex; align-items: center; justify-content: space-between;
+  gap: 10px; flex-wrap: wrap; margin-bottom: 14px;
+}
+.gs-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.gs-mark {
+  width: 40px; height: 40px; flex: none; border-radius: 13px;
+  display: grid; place-items: center; font-size: 18px; color: #fff;
+  background: linear-gradient(140deg, #a8c975, #5f8f3e);
+  box-shadow: 0 8px 18px rgba(95, 143, 62, .26);
+}
+.gs-title h3 { margin: 0; font-size: 15.5px; letter-spacing: -.02em; }
+.gs-title p { margin: 2px 0 0; font-size: 11.5px; color: var(--muted); }
+.gs-form { position: relative; display: flex; gap: 8px; }
+.gs-form input {
+  flex: 1 1 auto; min-width: 0; padding: 11px 14px;
+  border-radius: 14px; border: 1px solid var(--line-strong);
+  background: var(--field); color: var(--text); font: inherit; font-size: 14px;
+}
+.gs-form input:focus { outline: none; border-color: var(--accent-2); box-shadow: 0 0 0 3px var(--ring); }
+.gs-filters { position: relative; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.gs-filters button, .gs-chips button {
+  padding: 7px 12px; border-radius: 999px;
+  border: 1px solid var(--line-strong); background: var(--card);
+  color: var(--muted); font: inherit; font-size: 12px; font-weight: 700;
+  cursor: pointer; transition: background .2s, color .2s, border-color .2s;
+}
+.gs-filters button:hover, .gs-chips button:hover { background: var(--field); color: var(--text); }
+.gs-filters button.is-active {
+  background: rgba(126, 176, 92, .16); color: #4c7a2f;
+  border-color: rgba(126, 176, 92, .5);
+}
+.gs-chips { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.gs-chips > span { font-size: 11.5px; font-weight: 700; color: var(--muted); }
+.gs-results { display: grid; gap: 12px; }
+.gs-item {
+  padding: 16px 18px; border-radius: 22px;
+  background: var(--card); border: 1px solid var(--line);
+  box-shadow: var(--shadow-sm);
+}
+.gs-item-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.gs-type {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 9px; border-radius: 999px; margin-right: 6px;
+  font-size: 11px; font-weight: 800;
+  background: var(--field); border: 1px solid var(--line-strong); color: var(--muted);
+}
+.gs-type.m { color: #2c6a58; background: rgba(72, 160, 128, .13); border-color: rgba(72, 160, 128, .38); }
+.gs-type.i { color: #8a5a2b; background: rgba(183, 128, 63, .14); border-color: rgba(183, 128, 63, .38); }
+.gs-type.s { color: var(--ai); background: var(--ai-soft); border-color: rgba(111, 95, 208, .35); }
+.gs-type.p { color: #3d6c8c; background: rgba(76, 138, 180, .13); border-color: rgba(76, 138, 180, .35); }
+.gs-type.t { color: #9a5b2c; background: rgba(214, 140, 74, .15); border-color: rgba(214, 140, 74, .38); }
+.gs-type.f { color: #6d5a8c; background: rgba(140, 118, 184, .14); border-color: rgba(140, 118, 184, .38); }
+.gs-name { font-size: 16px; font-weight: 800; letter-spacing: -.02em; }
+.gs-sub { font-size: 11.5px; color: var(--muted); }
+.gs-stats { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.gs-stat {
+  padding: 5px 9px; border-radius: 10px;
+  background: var(--field); border: 1px solid var(--line);
+  font-size: 12px; line-height: 1.4;
+}
+.gs-block { margin-top: 12px; }
+.gs-block h4 { margin: 0 0 6px; font-size: 11.5px; font-weight: 800; color: var(--muted); letter-spacing: .01em; }
+.gs-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 5px; }
+.gs-list li {
+  padding: 4px 9px; border-radius: 9px; font-size: 12px;
+  background: var(--card-2); border: 1px solid var(--line);
+}
+.gs-list li i { font-style: normal; font-weight: 800; color: var(--accent); margin-left: 5px; }
+.gs-note { margin: 6px 0 0; font-size: 12.5px; line-height: 1.65; color: var(--muted); }
+.gs-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.gs-table-wrap {
+  margin-top: 8px; overflow: auto; max-height: 300px;
+  border: 1px solid var(--line); border-radius: 14px;
+  scrollbar-width: thin;
+}
+.gs-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.gs-table th, .gs-table td {
+  padding: 6px 9px; border-bottom: 1px solid var(--line);
+  text-align: left; white-space: nowrap;
+}
+.gs-table th {
+  position: sticky; top: 0; z-index: 1;
+  background: var(--card-2); font-weight: 800; color: var(--muted);
+}
+.gs-table tbody tr:last-child td { border-bottom: 0; }
+.gs-empty {
+  padding: 28px 18px; border-radius: 20px;
+  border: 1.5px dashed var(--line-strong);
+  text-align: center; color: var(--muted); font-size: 13px; line-height: 1.75;
+}
+.gs-empty b { display: block; color: var(--text); font-size: 14px; margin-bottom: 4px; }
+.chat-src {
+  display: inline-flex; align-items: center; margin-left: 6px;
+  padding: 2px 8px; border-radius: 999px;
+  font-size: 10.5px; font-weight: 800; color: #4c7a2f;
+  background: rgba(126, 176, 92, .15); border: 1px solid rgba(126, 176, 92, .4);
+}
+
 /* ---------------- lotto ---------------- */
 .lotto-hero {
   position: relative; overflow: hidden;
@@ -1134,7 +1239,7 @@ input[id$="ModelCustom"] { margin-top: 2px; }
   .room-cards { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 760px) {
-  .tabs { grid-template-columns: repeat(3, 1fr); }
+  .tabs { grid-template-columns: repeat(4, 1fr); }
   .tab-btn { padding: 10px 4px; font-size: 13px; }
 }
 @media (max-width: 600px) {

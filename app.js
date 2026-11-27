@@ -248,7 +248,7 @@
         s.chats[k][t] = arr.filter(function (m) {
           return m && (m.role === 'user' || m.role === 'model') && typeof m.text === 'string' && m.text;
         }).map(function (m) {
-          return { id: m.id || uid(), role: m.role, text: m.text, who: typeof m.who === 'string' ? m.who : '', at: Number(m.at) || Date.now() };
+          return { id: m.id || uid(), role: m.role, text: m.text, who: typeof m.who === 'string' ? m.who : '', src: Number(m.src) || 0, at: Number(m.at) || Date.now() };
         }).slice(-80);
       });
       var ct = raw.chatTargets && raw.chatTargets[k];
@@ -264,7 +264,7 @@
         TARGET_SRC[t].forEach(function (keyName) { if (!a && deb.answers[keyName]) a = deb.answers[keyName]; });
         if (!a || typeof a !== 'object') return;
         if (typeof a.text === 'string' && a.text) {
-          answers[t] = { text: a.text, model: typeof a.model === 'string' ? a.model : '', provider: typeof a.provider === 'string' ? a.provider : '', at: Number(a.at) || Date.now() };
+          answers[t] = { text: a.text, model: typeof a.model === 'string' ? a.model : '', provider: typeof a.provider === 'string' ? a.provider : '', src: Number(a.src) || 0, at: Number(a.at) || Date.now() };
         } else if (typeof a.error === 'string') {
           answers[t] = { error: a.error, model: typeof a.model === 'string' ? a.model : '', provider: typeof a.provider === 'string' ? a.provider : '', at: Number(a.at) || Date.now() };
         }
@@ -1153,7 +1153,8 @@
   function chatMsgHTML(m) {
     var isUser = m.role === 'user';
     return '<div class="chat-msg ' + (isUser ? 'user' : 'model') + '">' +
-      (isUser ? '' : '<span class="who">' + esc(m.who || 'AI') + '</span>') +
+      (isUser ? '' : '<span class="who">' + esc(m.who || 'AI') + '</span>' +
+        (m.src ? '<span class="chat-src">🎮 거상 DB ' + m.src + '건 참고</span>' : '')) +
       '<div class="chat-bubble">' + richText(m.text) + '</div>' +
       '<span class="chat-time">' + esc(fmtChatTime(m.at)) + '</span>' +
       '</div>';
@@ -1250,9 +1251,9 @@
     el.style.height = Math.min(el.scrollHeight, 132) + 'px';
   }
 
-  function pushChat(room, target, role, text, who) {
+  function pushChat(room, target, role, text, who, src) {
     var list = chatMessages(room, target);
-    list.push({ id: uid(), role: role, text: text, who: who || '', at: Date.now() });
+    list.push({ id: uid(), role: role, text: text, who: who || '', src: src || 0, at: Date.now() });
     if (list.length > 80) list.splice(0, list.length - 80);
     save();
   }
@@ -1277,7 +1278,8 @@
     showTyping(true);
 
     try {
-      var system = aiSystemPrompt(target, room);
+      var gs = gsContext(text);
+      var system = aiSystemPrompt(target, room) + (gs ? '\n\n' + gs.text : '');
       var turns = chatMessages(room, target).slice(-20).filter(function (m) { return m.text; }).map(function (m) {
         return { role: m.role === 'model' ? 'assistant' : 'user', text: m.text };
       });
@@ -1286,7 +1288,7 @@
         temperature: meta.temp
       });
       showTyping(false);
-      pushChat(room, target, 'model', reply, meta.name);
+      pushChat(room, target, 'model', reply, meta.name, gs ? gs.count : 0);
       bumpChatUsage();
       if (currentRoom === room && chatTarget() === target) renderChat();
     } catch (err) {
@@ -1346,10 +1348,12 @@
 
     var jobs = avail.map(function (a) {
       var turns = [{ role: 'user', text: '안건: ' + agenda }];
-      return callGemini(assistKey(a.id), assistModel(a.id), debateSystemPrompt(a.id), turns, {
+      var gs = gsContext(agenda);
+      var sys = debateSystemPrompt(a.id) + (gs ? '\n\n' + gs.text : '');
+      return callGemini(assistKey(a.id), assistModel(a.id), sys, turns, {
         maxTokens: DEBATE_MAX_TOKENS, temperature: a.temp
       }).then(function (text) {
-        state.debate.answers[a.id] = { text: text, model: assistModel(a.id), provider: 'gemini', at: Date.now() };
+        state.debate.answers[a.id] = { text: text, model: assistModel(a.id), provider: 'gemini', at: Date.now(), src: gs ? gs.count : 0 };
         debatePending[a.id] = false;
         save();
         bumpChatUsage();
@@ -1378,7 +1382,7 @@
         '</article>';
     }
     var ans = d.answers && d.answers[a.id];
-    var head = '<header><span class="ai-chip">' + a.icon + '</span><div><b>' + esc(a.name) + ' <span class="answer-role">' + esc(a.role) + '</span></b><small>' + esc(assistModel(a.id)) + '</small></div></header>';
+    var head = '<header><span class="ai-chip">' + a.icon + '</span><div><b>' + esc(a.name) + ' <span class="answer-role">' + esc(a.role) + '</span></b><small>' + esc(assistModel(a.id)) + (ans && ans.src ? ' · 🎮 거상 DB ' + ans.src + '건 참고' : '') + '</small></div></header>';
     if (debatePending[a.id]) {
       return '<article class="answer-card is-pending">' + head +
         '<div class="answer-body pending"><i class="dot"></i><i class="dot"></i><i class="dot"></i><span>의견을 정리하고 있어요</span></div>' +
@@ -1801,6 +1805,542 @@
     }
   }
 
+  /* ---------------- 거상 DB (data/gersang_*.json) ---------------- */
+  var GS = {
+    ready: false, loading: false, error: '', meta: null,
+    monsters: [], items: [], skills: null, maps: [], tables: null,
+    formulas: [], index: [], promise: null
+  };
+  var gsType = 'all';
+  var gsLastQ = '';
+  var GS_FILES = [
+    'gersang_meta.json', 'gersang_monsters.json', 'gersang_items.json',
+    'gersang_skills.json', 'gersang_maps.json', 'gersang_tables.json'
+  ];
+  var GSTYPE_LABEL = { m: '몬스터', i: '아이템', s: '스킬', p: '맵', t: '확률표', f: '공식' };
+  var GSTYPE_ICON = { m: '🐲', i: '📦', s: '✨', p: '🗺️', t: '🎲', f: '🧮' };
+
+  function gsNum(n) {
+    if (n === null || n === undefined || n === '') return '';
+    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  }
+  function gsPct(v) {
+    if (v === null || v === undefined) return '확인 필요';
+    var p = Number(v);
+    if (!isFinite(p)) return '확인 필요';
+    if (p >= 1) return (Math.round(p * 10000) / 10000) + '%';
+    if (p >= 0.01) return (Math.round(p * 10000) / 10000) + '%';
+    return (Math.round(p * 1000000) / 1000000) + '%';
+  }
+  function gsRawPct(raw) {
+    if (raw === null || raw === undefined) return '';
+    return gsPct(Number(raw) / 1000);
+  }
+
+  function gsBuild(meta, mon, items, skills, maps, tables) {
+    GS.meta = meta || null;
+    GS.monsters = (mon.r || []).map(function (row) { return gsObj(mon.c, row); });
+    GS.items = (items.r || []).map(function (row) { return gsObj(items.c, row); });
+    GS.itemBases = items.bases || {};
+    GS.skills = skills;
+    GS.maps = (maps.r || []).map(function (row) { return gsObj(maps.c, row); });
+    GS.tables = tables;
+
+    var idx = [];
+    GS.monsters.forEach(function (m) {
+      if (!m.n) return;
+      idx.push({ t: 'm', n: m.n, c: m.c, o: m, s: String(m.n).toLowerCase() });
+    });
+    GS.items.forEach(function (m) {
+      if (!m.n) return;
+      idx.push({ t: 'i', n: m.n, c: m.c, o: m, s: String(m.n).toLowerCase() });
+    });
+    ((skills && skills.skills) || []).forEach(function (s) {
+      if (!s.n) return;
+      idx.push({ t: 's', n: s.n, o: s, s: String(s.n).toLowerCase() });
+    });
+    ((skills && skills.monsterSkills) || []).forEach(function (s) {
+      if (!s.n) return;
+      idx.push({ t: 's', n: s.n, o: s, s: String(s.n).toLowerCase(), mon: 1 });
+    });
+    GS.maps.forEach(function (m) {
+      if (!m.n) return;
+      idx.push({ t: 'p', n: m.n, o: m, s: String(m.n).toLowerCase() });
+    });
+    ((tables && tables.enh) || []).forEach(function (b) {
+      b.enh = 1;
+      var title = String(b.t || '').replace(/\s*\(원본 표[^)]*\)/, '').replace(/^\d+\.\s*/, '').trim();
+      idx.push({ t: 't', n: title, o: b, s: title.toLowerCase() });
+    });
+    ((tables && tables.other) || []).forEach(function (b) {
+      idx.push({ t: 't', n: b.t, o: b, s: String(b.t || '').toLowerCase() });
+    });
+    ((skills && skills.damageFormulas) || []).forEach(function (f) {
+      if (!f.fn) return;
+      idx.push({ t: 'f', n: f.fn, o: f, s: String(f.fn).toLowerCase() });
+    });
+    ((skills && skills.extraFormulas) || []).forEach(function (f) {
+      if (!f.fn) return;
+      idx.push({ t: 'f', n: f.fn, o: f, s: String(f.fn).toLowerCase() });
+    });
+    GS.index = idx;
+  }
+
+  function gsObj(cols, row) {
+    var o = {};
+    for (var i = 0; i < cols.length; i++) {
+      if (row[i] !== null && row[i] !== undefined) o[cols[i]] = row[i];
+    }
+    return o;
+  }
+
+  function gsLoad() {
+    if (GS.promise) return GS.promise;
+    GS.loading = true;
+    gsRenderStatus();
+    GS.promise = Promise.all(GS_FILES.map(function (f) {
+      return fetch('data/' + f, { cache: 'no-cache' }).then(function (r) {
+        if (!r.ok) throw new Error(f + ' · HTTP ' + r.status);
+        return r.json();
+      });
+    })).then(function (arr) {
+      gsBuild(arr[0], arr[1], arr[2], arr[3], arr[4], arr[5]);
+      GS.loading = false;
+      GS.ready = true;
+      gsRenderStatus();
+      gsRender(gsLastQ || '');
+      return GS;
+    }).catch(function (err) {
+      GS.loading = false;
+      GS.error = (err && err.message) || '불러오지 못했어요';
+      gsRenderStatus();
+      return GS;
+    });
+    return GS.promise;
+  }
+
+  function gsRenderStatus() {
+    var pill = $('#gsReady');
+    if (!pill) return;
+    pill.classList.remove('is-on');
+    if (GS.ready) {
+      var c = (GS.meta && GS.meta.counts) || {};
+      pill.classList.add('is-on');
+      pill.textContent = '거상 DB 준비됨 · 몬스터 ' + gsNum(c.monsters || GS.monsters.length) +
+        ' · 아이템 ' + gsNum(c.items || GS.items.length) + ' · 스킬 ' + gsNum(c.skills || 0);
+    } else if (GS.error) {
+      pill.textContent = '거상 DB 불러오기 실패';
+    } else {
+      pill.textContent = '거상 DB 불러오는 중…';
+    }
+  }
+
+  function gsIntents(ql) {
+    var it = {};
+    if (/드랍|드롭|떨어|획득|얻|어디서|어디에|나오/.test(ql)) { it.m = 1; it.i = 1; }
+    if (/체력|능력치|스탯|공격력|방어|경험|레벨|보스|마력|저항|속성|피통/.test(ql)) it.m = 1;
+    if (/아이템|가격|설명|제작|분해|용도/.test(ql)) it.i = 1;
+    if (/스킬|계수|데미지|마나|사거리|공식/.test(ql)) { it.s = 1; it.f = 1; }
+    if (/맵|지역|출몰|층|사냥터/.test(ql)) { it.p = 1; it.m = 1; }
+    if (/강화|확률|제작|조합|제련|연마|천장|보상|경품|발동/.test(ql)) it.t = 1;
+    return it;
+  }
+
+  var GS_STOP = {
+    '거상': 1, '게임': 1, '정보': 1, '알려줘': 1, '알려': 1, '보여줘': 1, '해줘': 1, '뭐': 1,
+    '무엇': 1, '어디': 1, '어디서': 1, '높은': 1, '낮은': 1, '좋은': 1, '최고': 1, '좀': 1,
+    '대해': 1, '관련': 1, '얼마': 1, '몇': 1, '어떤': 1, '인가요': 1, '인지': 1, '궁금': 1,
+    '표': 1, '그리고': 1, '하면': 1, '있어': 1, '있나': 1, '인가': 1, '주세요': 1, '인데': 1
+  };
+  var GS_TYPEWORD = { '몬스터': 1, '아이템': 1, '스킬': 1, '맵': 1, '보스': 1, '확률표': 1, '공식': 1, '몹': 1 };
+
+  function gsTokens(ql) {
+    var all = ql.split(/[^0-9a-z가-힣]+/).filter(function (t) {
+      return t.length >= 2 && !GS_STOP[t];
+    });
+    var content = all.filter(function (t) { return !GS_TYPEWORD[t]; });
+    return content.length ? content : all;
+  }
+
+  function gsSearch(q, limit) {
+    var ql = String(q || '').toLowerCase().trim();
+    if (!ql || !GS.ready) return [];
+    var tokens = gsTokens(ql);
+    var intents = gsIntents(ql);
+    var named = [];
+    var partial = [];
+    var seen = {};
+    GS.index.forEach(function (e) {
+      var name = e.s;
+      if (!name) return;
+      var score = 0;
+      var isNamed = false;
+      if (ql === name) {
+        score = 1000;
+        isNamed = true;
+      } else if (name.length >= 2 && ql.indexOf(name) >= 0) {
+        score = 620 + Math.min(name.length, 14) * 4;
+        isNamed = true;
+      } else if (ql.length >= 2 && name.indexOf(ql) >= 0) {
+        score = 560 + Math.min(ql.length, 12) * 6;
+        isNamed = true;
+        if (name.indexOf(ql) === 0) score += 30;
+      } else {
+        var hit = 0;
+        tokens.forEach(function (tk) {
+          var at = name.indexOf(tk);
+          if (at >= 0) {
+            hit += tk.length >= 3 ? 90 : 44;
+            if (at === 0) hit += 40;
+          }
+        });
+        if (hit) score = 180 + hit;
+      }
+      if (!score && e.c !== undefined && /^[0-9]+$/.test(ql) && String(e.c) === ql) { score = 480; isNamed = true; }
+      if (!score) return;
+      var base = score;
+      if (intents[e.t]) score += 80;
+      if (e.t === 'f') score -= 60;
+      if (e.t === 't' && !intents.t) score -= 40;
+      if (e.t === 'p' && isNamed) score += 25;
+      if (e.t === 'm') {
+        var st = e.o && e.o.st;
+        if (st === '구버전·중복 추정' || st === '다른 콘텐츠용' || st === '확인 불가') score -= 35;
+      }
+      var gate = base;
+      if (!isNamed && (e.t === 't' || e.t === 'f') && intents[e.t]) gate += 100;
+      if (!isNamed && gate < 300) return;
+      if (base < 200) return;
+      var key = e.t + '|' + e.n + '|' + (e.c === undefined ? '' : e.c) + '|' + (e.mon ? 'x' : '');
+      if (seen[key]) return;
+      seen[key] = 1;
+      (isNamed ? named : partial).push({ e: e, score: score });
+    });
+    var out = named.length ? named : partial;
+    out.sort(function (a, b) {
+      if (b.score !== a.score) return b.score - a.score;
+      return 0;
+    });
+    return out.slice(0, limit || 24).map(function (x) { return x.e; });
+  }
+
+  /* -- 사람이 읽는 요약 (검색 결과 카드 · 프롬프트 공용) -- */
+  function gsMonsterFacts(m) {
+    var f = [];
+    if (m.k) f.push(m.k);
+    if (m.b) f.push('보스');
+    var where = [];
+    if (m.co) where.push(m.co);
+    if (m.r) where.push(m.r);
+    if (m.sp && m.sp !== m.r) where.push(m.sp);
+    if (where.length) f.push(where.join(' '));
+    if (m.e !== undefined) f.push('필요레벨 ' + m.e);
+    if (m.hp !== undefined) f.push('체력 ' + gsNum(m.hp));
+    if (m.mp) f.push('마력 ' + gsNum(m.mp));
+    if (m.xp) f.push('경험치 ' + gsNum(m.xp));
+    if (m.at1 !== undefined) f.push('공격 ' + gsNum(m.at1) + (m.at2 ? '~' + gsNum(m.at2) : ''));
+    if (m.df !== undefined) f.push('방어 ' + gsNum(m.df));
+    if (m.rh !== undefined) f.push('타격저항 ' + m.rh);
+    if (m.rm !== undefined) f.push('마법저항 ' + m.rm);
+    if (m.el) f.push('속성 ' + m.el);
+    if (m.str !== undefined) f.push('힘 ' + m.str + ' · 민첩 ' + (m.dex === undefined ? '-' : m.dex) + ' · 생명 ' + (m.vit === undefined ? '-' : m.vit) + ' · 지력 ' + (m.int === undefined ? '-' : m.int));
+    if (m.st) f.push('출현 ' + m.st);
+    return f;
+  }
+
+  function gsItemFacts(it) {
+    var f = [];
+    if (it.k) f.push(it.k + (it.s ? ' > ' + it.s : ''));
+    if (it.pr !== undefined && it.pr !== null) f.push('가격 ' + gsNum(it.pr));
+    if (it.dn) f.push('드랍 몬스터 ' + gsNum(it.dn) + '종');
+    if (it.mr) f.push('최고 드랍률 ' + gsPct(it.mr));
+    if (it.sc) f.push('획득처 ' + gsNum(it.sc) + '곳');
+    return f;
+  }
+
+  function gsSourceText(s, bases) {
+    if (!s) return '';
+    var kind = s[0] || '획득';
+    var who = s[1] || '';
+    var region = s[2] || '';
+    var pctTxt = s[3] !== null && s[3] !== undefined ? gsPct(s[3]) : (s[5] !== null && s[5] !== undefined ? '원값 ' + s[5] : '확인 필요');
+    var qty = s[4] ? ' x' + s[4] : '';
+    var head = kind === '몬스터 드랍' ? '' : kind + ' ';
+    return head + who + (region ? ' (' + region + ')' : '') + ' · ' + pctTxt + qty;
+  }
+
+  function gsMonsterText(m) {
+    var lines = [];
+    lines.push('[몬스터] ' + m.n + (m.c ? ' (' + m.c + ')' : '') + ' — ' + gsMonsterFacts(m).join(' · '));
+    if (m.dr && m.dr.length) {
+      var drops = m.dr.slice(0, 10).map(function (d) {
+        return d[0] + ' ' + gsRawPct(d[2]);
+      });
+      lines.push('  드랍 ' + m.dr.length + '종: ' + drops.join(', '));
+    } else if (m.dg && m.dg.length) {
+      lines.push('  도감 드랍(확률 없음): ' + m.dg.join(', '));
+    }
+    if (m.sk && m.sk.length) {
+      var sk = m.sk.slice(0, 8).map(function (s) { return s[0] + (s[1] ? '(' + s[1] + ')' : ''); });
+      lines.push('  사용 스킬: ' + sk.join(', '));
+    }
+    if (m.ref) lines.push('  참조: ' + m.ref);
+    return lines.join('\n');
+  }
+
+  function gsItemText(it) {
+    var lines = [];
+    lines.push('[아이템] ' + it.n + (it.c !== undefined ? ' (코드 ' + it.c + ')' : '') + ' — ' + gsItemFacts(it).join(' · '));
+    if (it.d) lines.push('  설명: ' + it.d);
+    if (it.sr && it.sr.length) {
+      var mon = it.sr.filter(function (s) { return s[0] === '몬스터 드랍'; }).slice(0, 6).map(function (s) { return gsSourceText(s); });
+      var etc = it.sr.filter(function (s) { return s[0] !== '몬스터 드랍'; }).slice(0, 4).map(function (s) { return gsSourceText(s); });
+      if (mon.length) lines.push('  몬스터 드랍: ' + mon.join(', '));
+      if (etc.length) lines.push('  그 외 획득: ' + etc.join(' / '));
+      if (it.sc > mon.length + etc.length) lines.push('  (그 밖에 ' + (it.sc - mon.length - etc.length) + '곳 더 있음)');
+    } else if (it.ob) {
+      lines.push('  획득 경로: ' + it.ob);
+    }
+    if (it.cr) lines.push('  제작/구매: ' + it.cr);
+    return lines.join('\n');
+  }
+
+  function gsSkillText(s) {
+    var f = [];
+    if (s.u) f.push('사용 ' + s.u);
+    if (s.mp !== undefined) f.push('마나 ' + s.mp);
+    if (s.rng !== undefined) f.push('사거리 ' + s.rng);
+    if (s.tgt) f.push('대상 ' + s.tgt);
+    if (s.at !== undefined && s.at !== null) f.push('공격력 계수 ' + s.at);
+    if (s.lvk !== undefined && s.lvk !== null) f.push('레벨 계수 ' + s.lvk);
+    if (s.fix) f.push('고정값 ' + s.fix);
+    var lines = ['[스킬] ' + s.n + (s.id ? ' (' + s.id + ')' : '') + (s.kind ? ' · ' + s.kind : '') + ' — ' + f.join(' · ')];
+    if (s.f) lines.push('  공식: ' + s.f);
+    if (s.add) lines.push('  추가: ' + s.add);
+    return lines.join('\n');
+  }
+
+  function gsMapText(m) {
+    var f = [];
+    if (m.no !== undefined) f.push('번호 ' + m.no);
+    if (m.k) f.push(m.k);
+    if (m.battle) f.push('전투 ' + m.battle);
+    if (m.mon) f.push('도감 몬스터 ' + m.mon + '종');
+    if (m.w) f.push('날씨 ' + m.w);
+    return '[맵] ' + m.n + ' — ' + f.join(' · ');
+  }
+
+  function gsTableText(b) {
+    var lines = [];
+    if (b.enh) {
+      lines.push('[확률표] ' + String(b.t).replace(/\s*\(원본 표[^)]*\)/, '').replace(/^\d+\.\s*/, '') + ' (표 ' + b.n + '줄)');
+      if (b.notes && b.notes.length) lines.push('  안내: ' + b.notes.slice(0, 3).join(' / '));
+      if (b.h && b.h.length) {
+        lines.push('  열: ' + b.h.slice(0, 14).join(' | '));
+        (b.rows || []).slice(0, 6).forEach(function (r) {
+          lines.push('   ' + r.slice(0, 14).join(' | '));
+        });
+        if (b.n > 6) lines.push('   … (' + (b.n - 6) + '줄 더)');
+      }
+    } else {
+      lines.push('[확률표] ' + b.t + ' (표 ' + (b.rows || []).length + '줄 · 기준 ' + (b.basis || '표기 없음') + ')');
+      (b.rows || []).slice(0, 8).forEach(function (r) {
+        lines.push('   ' + [r[1], r[0], r[4] !== null ? gsPct(r[4]) : ''].filter(Boolean).join(' · '));
+      });
+      if ((b.rows || []).length > 8) lines.push('   … (' + (b.rows.length - 8) + '줄 더)');
+    }
+    return lines.join('\n');
+  }
+
+  function gsFormulaText(o) {
+    var lines = ['[공식] ' + o.fn + (o.d ? ' — ' + o.d : '')];
+    if (o.f) lines.push('  ' + o.f);
+    if (o.raw) lines.push('  원문: ' + o.raw);
+    return lines.join('\n');
+  }
+
+  function gsEntryText(e) {
+    if (e.t === 'm') return gsMonsterText(e.o);
+    if (e.t === 'i') return gsItemText(e.o);
+    if (e.t === 's') return gsSkillText(e.o);
+    if (e.t === 'p') return gsMapText(e.o);
+    if (e.t === 't') return gsTableText(e.o);
+    if (e.t === 'f') return gsFormulaText(e.o);
+    return '';
+  }
+
+  function gsContext(q) {
+    if (!GS.ready) return null;
+    var ql = String(q || '').toLowerCase();
+    var hits = gsSearch(q, 6);
+    if (!hits.length) {
+      if (!/거상|몬스터|아이템|스킬|드랍|강화|확률|맵|보스/.test(ql)) return null;
+      var c0 = (GS.meta && GS.meta.counts) || {};
+      return {
+        count: 0,
+        text: '[거상 DB] 질문과 맞는 항목을 찾지 못했다. DB 범위: 몬스터 ' + gsNum(c0.monsters) +
+          ' · 아이템 ' + gsNum(c0.items) + ' · 스킬 ' + gsNum(c0.skills) + ' · 맵 ' + gsNum(c0.maps) +
+          ' · 확률표 ' + ((c0.enhTables || 0) + (c0.otherTables || 0)) + '개. DB에 없는 내용은 지어내지 말고 "거상 DB에서 찾지 못했다"고 밝힌다.'
+      };
+    }
+    var head = '[거상 DB · 2026-11-23 기준 클라이언트 원본 데이터]\n' +
+      '아래 자료는 게임 데이터에서 추출한 실제 수치다. 질문과 관련된 항목이면 이 수치를 근거로 답하고, 숫자·확률·이름은 자료 그대로 인용한다. 자료에 없는 내용은 추측하지 말고 "DB에 없다"고 밝힌다.\n';
+    var body = '';
+    var used = 0;
+    var seenName = {};
+    for (var i = 0; i < hits.length; i++) {
+      if (seenName[hits[i].t + '|' + hits[i].n]) continue;
+      var t = gsEntryText(hits[i]);
+      if (!t) continue;
+      if (body.length + t.length > 4200) break;
+      seenName[hits[i].t + '|' + hits[i].n] = 1;
+      body += (body ? '\n' : '') + t;
+      used++;
+    }
+    if (!body) return null;
+    return { count: used, text: head + body };
+  }
+
+  /* ---------------- 거상 검색 UI ---------------- */
+  function gsStatChips(list) {
+    return list.map(function (x) { return '<span class="gs-stat">' + x + '</span>'; }).join('');
+  }
+
+  function gsCardHTML(e) {
+    var o = e.o;
+    var head = '<div class="gs-item-head"><div>' +
+      '<span class="gs-type ' + e.t + '">' + GSTYPE_ICON[e.t] + ' ' + GSTYPE_LABEL[e.t] + '</span> ' +
+      '<span class="gs-name">' + esc(e.n) + '</span>' +
+      (o.c !== undefined && o.c !== null ? ' <span class="gs-sub">코드 ' + esc(o.c) + '</span>' : '') +
+      '</div></div>';
+    var body = '';
+
+    if (e.t === 'm') {
+      body += '<div class="gs-stats">' + gsStatChips(gsMonsterFacts(o)) + '</div>';
+      if (o.dr && o.dr.length) {
+        body += '<div class="gs-block"><h4>드랍 ' + o.dr.length + '종</h4><ul class="gs-list">' +
+          o.dr.slice(0, 12).map(function (d) {
+            return '<li>' + esc(d[0]) + '<i>' + gsRawPct(d[2]) + '</i></li>';
+          }).join('') + '</ul></div>';
+      } else if (o.dg && o.dg.length) {
+        body += '<div class="gs-block"><h4>도감 드랍 (확률 없음)</h4><ul class="gs-list">' +
+          o.dg.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') + '</ul></div>';
+      }
+      if (o.sk && o.sk.length) {
+        body += '<div class="gs-block"><h4>사용 스킬</h4><ul class="gs-list">' +
+          o.sk.slice(0, 12).map(function (s) { return '<li>' + esc(s[0]) + '</li>'; }).join('') + '</ul></div>';
+      }
+    } else if (e.t === 'i') {
+      body += '<div class="gs-stats">' + gsStatChips(gsItemFacts(o)) + '</div>';
+      if (o.d) body += '<p class="gs-note">' + esc(o.d) + '</p>';
+      if (o.sr && o.sr.length) {
+        body += '<div class="gs-block"><h4>획득처 (상위 ' + o.sr.length + '곳' + (o.sc > o.sr.length ? ' / 총 ' + o.sc + '곳' : '') + ')</h4><ul class="gs-list">' +
+          o.sr.map(function (s) { return '<li>' + esc(gsSourceText(s)) + '</li>'; }).join('') + '</ul></div>';
+      } else if (o.ob) {
+        body += '<div class="gs-block"><h4>획득 경로</h4><p class="gs-note">' + esc(o.ob) + '</p></div>';
+      }
+      if (o.cr) body += '<div class="gs-block"><h4>제작·구매</h4><p class="gs-note">' + esc(o.cr) + '</p></div>';
+    } else if (e.t === 's') {
+      var facts = [];
+      if (o.u) facts.push('사용 ' + o.u);
+      if (o.mp !== undefined) facts.push('마나 ' + o.mp);
+      if (o.rng !== undefined) facts.push('사거리 ' + o.rng);
+      if (o.at !== undefined && o.at !== null) facts.push('공격력 계수 ' + o.at);
+      if (o.lvk !== undefined && o.lvk !== null) facts.push('레벨 계수 ' + o.lvk);
+      body += '<div class="gs-stats">' + gsStatChips(facts) + '</div>';
+      if (o.f) body += '<div class="gs-block"><h4>공식</h4><p class="gs-note">' + esc(o.f) + '</p></div>';
+    } else if (e.t === 'p') {
+      body += '<div class="gs-stats">' + gsStatChips([
+        o.k || '', o.battle ? '전투 ' + o.battle : '',
+        o.mon ? '도감 몬스터 ' + o.mon + '종' : '', o.w ? '날씨 ' + o.w : ''
+      ].filter(Boolean)) + '</div>';
+    } else if (e.t === 't') {
+      body += gsTableHTML(o);
+    } else if (e.t === 'f') {
+      body += '<p class="gs-note">' + esc(o.f || '') + '</p>';
+    }
+
+    var ask = gsAskText(e);
+    body += '<div class="gs-actions">' +
+      '<button type="button" class="btn ghost small" data-gs-ask="' + esc(ask) + '">✦ 비서에게 묻기</button>' +
+      '<button type="button" class="btn ghost small" data-gs-copy="' + esc(gsKey(e)) + '">📋 복사</button>' +
+      '</div>';
+    return '<article class="gs-item">' + head + body + '</article>';
+  }
+
+  function gsTableHTML(b) {
+    if (!b.enh) {
+      var rows = (b.rows || []).slice(0, 60).map(function (r) {
+        return '<tr><td>' + esc(r[1] || '') + '</td><td>' + esc(r[0] || '') + '</td><td>' +
+          (r[4] !== null && r[4] !== undefined ? gsPct(r[4]) : '') + '</td></tr>';
+      }).join('');
+      return '<p class="gs-note">기준: ' + esc(b.basis || '표기 없음') + ' · ' + (b.rows || []).length + '줄</p>' +
+        '<div class="gs-table-wrap"><table class="gs-table"><thead><tr><th>아이템</th><th>구분</th><th>확률</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
+    }
+    var head = (b.h || []).slice(0, 12).map(function (h) { return '<th>' + esc(h) + '</th>'; }).join('');
+    var body = (b.rows || []).slice(0, 80).map(function (r) {
+      return '<tr>' + r.slice(0, 12).map(function (c) { return '<td>' + esc(c === null || c === undefined ? '' : c) + '</td>'; }).join('') + '</tr>';
+    }).join('');
+    return (b.notes && b.notes.length ? '<p class="gs-note">' + esc(b.notes.join(' · ')) + '</p>' : '') +
+      '<div class="gs-table-wrap"><table class="gs-table"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div>' +
+      (b.n > 80 ? '<p class="gs-note">… ' + (b.n - 80) + '줄 더 있어요.</p>' : '');
+  }
+
+  function gsKey(e) {
+    return e.t + '|' + e.n + '|' + (e.c === undefined || e.c === null ? '' : e.c);
+  }
+
+  function gsAskText(e) {
+    if (e.t === 'm') return e.n + ' 드랍이랑 능력치 알려줘';
+    if (e.t === 'i') return e.n + ' 어디서 나와?';
+    if (e.t === 's') return e.n + ' 스킬 계수 알려줘';
+    if (e.t === 'p') return e.n + ' 맵 정보 알려줘';
+    if (e.t === 't') return e.n + ' 표 알려줘';
+    return e.n + ' 공식 알려줘';
+  }
+
+  function gsRender(q) {
+    var box = $('#gsResults');
+    if (!box) return;
+    gsLastQ = q;
+    if (!GS.ready) {
+      box.innerHTML = '<div class="gs-empty">' + (GS.error
+        ? '거상 DB를 불러오지 못했어요. (' + esc(GS.error) + ')'
+        : '거상 DB를 불러오는 중이에요…') + '</div>';
+      return;
+    }
+    if (!String(q || '').trim()) {
+      var c = (GS.meta && GS.meta.counts) || {};
+      box.innerHTML = '<div class="gs-empty"><b>무엇이든 찾아보세요</b>' +
+        '몬스터 ' + gsNum(c.monsters) + '종 · 아이템 ' + gsNum(c.items) + '종 · 스킬 ' + gsNum(c.skills) +
+        '개 · 맵 ' + gsNum(c.maps) + '개 · 드랍·강화 확률표 ' + ((c.enhTables || 0) + (c.otherTables || 0)) + '개를 담았어요.<br>' +
+        '이름 일부만 넣어도 찾아요. 예: 도철, 하급정수, 만월도끼춤</div>';
+      return;
+    }
+    var hits = gsSearch(q, 40);
+    if (gsType !== 'all') hits = hits.filter(function (e) { return e.t === gsType; });
+    if (!hits.length) {
+      box.innerHTML = '<div class="gs-empty"><b>"' + esc(q) + '" 에 맞는 항목이 없어요</b>' +
+        '이름을 조금 줄이거나 다른 종류로 찾아보세요.</div>';
+      return;
+    }
+    GS.lastHits = {};
+    hits.forEach(function (e) { GS.lastHits[gsKey(e)] = e; });
+    box.innerHTML = hits.slice(0, 12).map(gsCardHTML).join('') +
+      (hits.length > 12 ? '<p class="gs-note">상위 12개만 보여줘요. 검색어를 좁혀 보세요.</p>' : '');
+  }
+
+  function gsAsk(text) {
+    goTab('rooms');
+    var ta = $('#chatInput');
+    if (ta) {
+      ta.value = text;
+      autoGrow(ta);
+      ta.focus();
+    }
+    toast('비서에게 물어볼 내용을 채웠어요 ✦');
+  }
+
   /* ---------------- notifications ---------------- */
   function updateBellBadge() {
     var unread = state.activity.filter(function (a) { return a.ts > state.lastRead; }).length;
@@ -1867,6 +2407,8 @@
     renderDebate();
     renderLottoList();
     renderBell();
+    gsRenderStatus();
+    gsRender('');
   }
 
   /* ---------------- events ---------------- */
@@ -2022,8 +2564,7 @@
     });
 
     // lotto
-    $('#genBtn').addEventListener('click', drawLotto);
-    document.addEventListener('click', function (e) {
+    $('#genBtn').addEventListener('click', drawLotto);    document.addEventListener('click', function (e) {
       var del = e.target.closest('[data-del-lotto]');
       if (!del) return;
       var id = del.getAttribute('data-del-lotto');
@@ -2126,6 +2667,60 @@
       toast('채택 기록을 지웠어요');
     });
 
+    // 거상 DB 검색
+    var gsForm = $('#gsForm');
+    if (gsForm) {
+      gsForm.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var q = $('#gsQuery');
+        gsRender(q ? q.value : '');
+      });
+      var gsq = $('#gsQuery');
+      var gsTimer = null;
+      gsq.addEventListener('input', function () {
+        clearTimeout(gsTimer);
+        gsTimer = setTimeout(function () { gsRender(gsq.value); }, 180);
+      });
+    }
+    var gsFilters = $('#gsFilters');
+    if (gsFilters) {
+      gsFilters.addEventListener('click', function (e) {
+        var b = e.target.closest('button[data-gs-type]');
+        if (!b) return;
+        gsType = b.getAttribute('data-gs-type');
+        $$('#gsFilters button').forEach(function (x) {
+          x.classList.toggle('is-active', x === b);
+        });
+        gsRender(gsLastQ);
+      });
+    }
+    var gsChips = $('#gsChips');
+    if (gsChips) {
+      gsChips.addEventListener('click', function (e) {
+        var b = e.target.closest('button[data-gs-q]');
+        if (!b) return;
+        var q = $('#gsQuery');
+        if (q) q.value = b.getAttribute('data-gs-q');
+        gsRender(b.getAttribute('data-gs-q'));
+      });
+    }
+    var gsResults = $('#gsResults');
+    if (gsResults) {
+      gsResults.addEventListener('click', function (e) {
+        var ask = e.target.closest('[data-gs-ask]');
+        if (ask) { gsAsk(ask.getAttribute('data-gs-ask')); return; }
+        var cp = e.target.closest('[data-gs-copy]');
+        if (cp) {
+          var key = cp.getAttribute('data-gs-copy');
+          var entry = GS.lastHits && GS.lastHits[key];
+          if (!entry) { toast('복사할 내용을 찾지 못했어요'); return; }
+          copyText(gsEntryText(entry)).then(function (ok) {
+            toast(ok ? '거상 DB 내용을 복사했어요 📋' : '복사하지 못했어요. 길게 눌러 복사해 주세요');
+          });
+        }
+      });
+    }
+
     // bell
     $('#bellBtn').addEventListener('click', function (e) {
       e.stopPropagation();
@@ -2188,6 +2783,7 @@
     startBots();
     bind();
     setInterval(renderClock, 15000);
+    setTimeout(gsLoad, 200);
 
     var map = $('#map');
     if (map && typeof ResizeObserver !== 'undefined') {
