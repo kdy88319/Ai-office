@@ -104,8 +104,8 @@ python3 tools/set_passcode.py --check '내-새-비밀번호'
 AI_OFFICE_PASS='내-새-비밀번호' python3 tools/set_passcode.py
 ```
 
-> 현재 저장소의 `index.html` 은 **테스트용 임시 비밀번호(TEMP)** 상태입니다. 이 상태에서는 자료실 **GitHub 업로드가 잠기고** 잠금 화면에 안내가 뜹니다.
-> 실제 비밀번호를 정한 뒤 `tools/set_passcode.py` 로 바꾸고 commit·push 해야 라이브 사이트에 적용됩니다.
+> 현재 저장소의 `index.html` 은 **실제 비밀번호(비TEMP)** 상태입니다. 잠금 화면의 테스트용 안내는 뜨지 않고 자료실 GitHub 업로드도 열려 있습니다.
+> 비밀번호를 바꾸려면 `tools/set_passcode.py` 로 새로 설정한 뒤 commit·push 하세요. `--temp` 로 만든 임시 상태에서는 자료실 업로드가 잠기고 잠금 화면에 안내가 뜹니다.
 
 ## 자료실 (암호화 저장)
 
