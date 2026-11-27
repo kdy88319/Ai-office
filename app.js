@@ -159,6 +159,10 @@
       events: {},
       ai: { items: items },
       aiMemos: [],
+      chats: { meeting: { miro: [], gemini: [], openai: [] }, command: { miro: [], gemini: [], openai: [] }, lounge: { miro: [], gemini: [], openai: [] } },
+      chatTargets: { meeting: 'miro', command: 'miro', lounge: 'miro' },
+      debate: null,
+      adopted: [],
       lotto: [],
       activity: [
         { icon: '🏛️', text: '대회의실에 새 메모가 등록됐어요.', ts: now - 1000 * 60 * 42, read: false },
@@ -222,6 +226,58 @@
       return m && typeof m.text === 'string';
     }).map(function (m) {
       return { id: m.id || uid(), text: m.text, at: Number(m.at) || Date.now() };
+    });
+
+    s.chats = {};
+    s.chatTargets = {};
+    var TARGET_IDS = ['miro', 'gemini', 'openai'];
+    Object.keys(ROOMS).forEach(function (k) {
+      var src = raw.chats && raw.chats[k];
+      // 이전 버전(배열)은 Gemini 1:1 대화로 옮겨 둔다.
+      if (Array.isArray(src)) src = { gemini: src };
+      s.chats[k] = {};
+      TARGET_IDS.forEach(function (t) {
+        var arr = src && Array.isArray(src[t]) ? src[t] : [];
+        s.chats[k][t] = arr.filter(function (m) {
+          return m && (m.role === 'user' || m.role === 'model') && typeof m.text === 'string' && m.text;
+        }).map(function (m) {
+          return { id: m.id || uid(), role: m.role, text: m.text, who: typeof m.who === 'string' ? m.who : '', at: Number(m.at) || Date.now() };
+        }).slice(-80);
+      });
+      var ct = raw.chatTargets && raw.chatTargets[k];
+      s.chatTargets[k] = TARGET_IDS.indexOf(ct) >= 0 ? ct : 'miro';
+    });
+
+    var deb = raw.debate;
+    if (deb && typeof deb === 'object' && typeof deb.agenda === 'string' && deb.answers && typeof deb.answers === 'object') {
+      var answers = {};
+      TARGET_IDS.forEach(function (t) {
+        var a = deb.answers[t];
+        if (!a || typeof a !== 'object') return;
+        if (typeof a.text === 'string' && a.text) {
+          answers[t] = { text: a.text, model: typeof a.model === 'string' ? a.model : '', provider: typeof a.provider === 'string' ? a.provider : '', at: Number(a.at) || Date.now() };
+        } else if (typeof a.error === 'string') {
+          answers[t] = { error: a.error, model: typeof a.model === 'string' ? a.model : '', provider: typeof a.provider === 'string' ? a.provider : '', at: Number(a.at) || Date.now() };
+        }
+      });
+      s.debate = { id: deb.id || uid(), agenda: deb.agenda, at: Number(deb.at) || Date.now(), answers: answers };
+    } else {
+      s.debate = null;
+    }
+
+    s.adopted = (Array.isArray(raw.adopted) ? raw.adopted : []).filter(function (x) {
+      return x && typeof x.agenda === 'string' && typeof x.text === 'string' && typeof x.target === 'string';
+    }).slice(0, 10).map(function (x) {
+      return {
+        id: x.id || uid(),
+        debateId: x.debateId || '',
+        agenda: x.agenda,
+        target: x.target,
+        text: x.text,
+        model: typeof x.model === 'string' ? x.model : '',
+        when: typeof x.when === 'string' ? x.when : '',
+        at: Number(x.at) || Date.now()
+      };
     });
 
     s.lotto = (Array.isArray(raw.lotto) ? raw.lotto : []).filter(function (l) {
@@ -456,6 +512,11 @@
     $$('#roomTabs button').forEach(function (b) {
       b.classList.toggle('is-active', b.getAttribute('data-room') === currentRoom);
     });
+
+    var debateCard = $('#debateCard');
+    if (debateCard) debateCard.hidden = currentRoom !== 'meeting';
+    renderChat();
+    renderDebate();
 
     var memos = state.rooms[currentRoom].memos;
     $('#roomMemoCount').textContent = memos.length;
@@ -789,6 +850,848 @@
     }).join('');
   }
 
+  /* ---------------- AI engines (BYOK: 키는 이 브라우저 localStorage에만) ---------------- */
+  var AKEY = 'dongyeon-ai-office-ai-keys-v1';
+  var LEGACY_GKEY = 'dongyeon-ai-office-gemini-v1';
+
+  var PROVIDERS = {
+    gemini: {
+      id: 'gemini', name: 'Gemini', icon: '✦',
+      defaultModel: 'gemini-3.5-flash-lite',
+      models: ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash', 'gemini-4-hydrogen'],
+      api: 'https://generativelanguage.googleapis.com/v1beta/models/'
+    },
+    openai: {
+      id: 'openai', name: 'ChatGPT', icon: '💬',
+      defaultModel: 'gpt-4o-mini',
+      models: ['gpt-4o-mini', 'gpt-5.4-mini', 'gpt-6-luna', 'gpt-6.1-terra'],
+      api: 'https://api.openai.com/v1/'
+    }
+  };
+
+  var TARGETS = [
+    { id: 'miro', name: '미로 비서', icon: '🧭' },
+    { id: 'gemini', name: 'Gemini', icon: '✦' },
+    { id: 'openai', name: 'ChatGPT', icon: '💬' }
+  ];
+
+  var GEMINI_ROOM_CONTEXT = {
+    meeting: '이 방은 회의실입니다. 회의 안건 정리, 결정 사항 요약, 회의 진행을 돕습니다. 대화가 길어지면 [안건] [결정] [할 일]로 나눠 정리해 주세요.',
+    command: '이 방은 지휘실입니다. 동연님의 지시를 받아 업무를 정리하고 실행 계획을 세웁니다. 지시를 받으면 ① 한 줄 요약 ② 단계별 계획 ③ 지금 바로 할 첫 행동 순서로 답해 주세요.',
+    lounge: '이 방은 라운지입니다. 가볍고 편한 말투로 잡담하고, 핫딜·쇼핑·취미 이야기를 실용적으로 도와줍니다. 가격이나 재고처럼 확인이 필요한 정보는 단정하지 말고 확인 방법을 알려 주세요.'
+  };
+
+  var CHAT_SUGGESTS = {
+    meeting: ['회의 안건 3개만 정리해 줘', '결정 사항을 한 줄씩 요약해 줘', '회의 끝나고 할 일을 뽑아 줘'],
+    command: ['오늘 업무 우선순위 정해 줘', '이번 주 계획을 세워 줘', '이 지시를 체크리스트로 바꿔 줘'],
+    lounge: ['오늘 핫딜 고르는 팁 알려 줘', '주말에 뭐 하면 좋을까?', '기분 전환되는 이야기 해 줘']
+  };
+
+  var acfg = {
+    gemini: { key: '', model: 'gemini-3.5-flash-lite', custom: '' },
+    openai: { key: '', model: 'gpt-4o-mini', custom: '' }
+  };
+  var activeProv = 'gemini';
+  var chatBusy = false;
+  var debateBusy = false;
+  var debatePending = {};
+  var lastFocusEl = null;
+
+  function loadAI() {
+    var raw = null;
+    try { raw = JSON.parse(localStorage.getItem(AKEY) || 'null'); } catch (e) { raw = null; }
+    if (!raw) {
+      try { raw = JSON.parse(localStorage.getItem(LEGACY_GKEY) || 'null'); } catch (e) { raw = null; }
+      if (raw && raw.key) raw = { gemini: { key: raw.key, model: raw.model, custom: raw.custom } };
+    }
+    Object.keys(PROVIDERS).forEach(function (p) {
+      var src = raw && raw[p] && typeof raw[p] === 'object' ? raw[p] : null;
+      acfg[p] = {
+        key: src && typeof src.key === 'string' ? src.key : '',
+        model: src && typeof src.model === 'string' && src.model ? src.model : PROVIDERS[p].defaultModel,
+        custom: src && typeof src.custom === 'string' ? src.custom : ''
+      };
+    });
+  }
+
+  function saveAI() {
+    try { localStorage.setItem(AKEY, JSON.stringify(acfg)); return true; } catch (e) { return false; }
+  }
+
+  function provKey(p) { return (acfg[p] && acfg[p].key) || ''; }
+
+  function provModel(p) {
+    var c = acfg[p] || {};
+    var m = c.model === '__custom' ? c.custom : c.model;
+    return String(m || '').trim() || PROVIDERS[p].defaultModel;
+  }
+
+  function hasAnyKey() { return !!provKey('gemini') || !!provKey('openai'); }
+
+  function targetProvider(t) {
+    if (t === 'gemini') return provKey('gemini') ? 'gemini' : '';
+    if (t === 'openai') return provKey('openai') ? 'openai' : '';
+    if (provKey('gemini')) return 'gemini';
+    if (provKey('openai')) return 'openai';
+    return '';
+  }
+
+  function targetAvailable(t) { return !!targetProvider(t); }
+
+  function targetMeta(t) {
+    for (var i = 0; i < TARGETS.length; i++) if (TARGETS[i].id === t) return TARGETS[i];
+    return { id: t, name: t, icon: '✦' };
+  }
+
+  function engineLabel(target, provider) {
+    var p = PROVIDERS[provider];
+    if (!p) return '';
+    return target === 'miro' ? p.name + ' 엔진 · ' + provModel(provider) : provModel(provider);
+  }
+
+  function maskKey(k) {
+    k = String(k || '');
+    if (k.length <= 8) return '••••••';
+    return k.slice(0, 4) + '••••••' + k.slice(-4);
+  }
+
+  function personaFor(target) {
+    if (target === 'gemini') return '당신은 Google Gemini입니다. 동연님의 1인 AI 오피스에서 함께 일하는 유능한 AI 동료입니다.';
+    if (target === 'openai') return '당신은 OpenAI의 ChatGPT입니다. 동연님의 1인 AI 오피스에서 함께 일하는 유능한 AI 동료입니다.';
+    return "당신은 '미로'입니다. 동연님의 1인 AI 오피스에서 비서로 일하는 다정하고 유능한 한국어 어시스턴트입니다.";
+  }
+
+  function dateLine() {
+    var now = new Date();
+    return now.getFullYear() + '년 ' + (now.getMonth() + 1) + '월 ' + now.getDate() + '일 ' + WEEK[now.getDay()] + '요일';
+  }
+
+  function baseRules() {
+    return [
+      '- 항상 한국어 존댓말로 친절하고 자연스럽게 답합니다.',
+      '- 답은 짧고 알차게: 결론을 먼저, 그다음 필요한 근거와 다음 행동을 정리합니다.',
+      '- 모르면 모른다고 말하고, 추측이면 추측이라고 밝힙니다. 없는 사실을 지어내지 않습니다.',
+      '- 과한 이모지와 장식은 피하고, 목록은 꼭 필요할 때만 씁니다.',
+      '- 오늘은 ' + dateLine() + '입니다. (Asia/Seoul)'
+    ];
+  }
+
+  function aiSystemPrompt(target, roomKey) {
+    var room = ROOMS[roomKey] || ROOMS.meeting;
+    return [personaFor(target)]
+      .concat(baseRules())
+      .concat([
+        '- 현재 방: ' + room.name + ' — ' + room.desc,
+        GEMINI_ROOM_CONTEXT[roomKey] || GEMINI_ROOM_CONTEXT.meeting
+      ])
+      .join('\n');
+  }
+
+  function debateSystemPrompt(target) {
+    var view = {
+      gemini: '데이터와 논리, 장단점 비교',
+      openai: '실행 계획과 현실성, 비용·일정',
+      miro: '동연님의 오피스 우선순위와 실무 비서'
+    }[target] || '실무';
+    return [personaFor(target)]
+      .concat(baseRules())
+      .concat([
+        '- 지금은 대회의실의 안건 토론입니다. 동료 AI들과 같은 안건에 각자 의견을 냅니다.',
+        '- ' + view + ' 관점에서 의견을 냅니다. 다른 AI의 의견은 보지 못하므로 내 관점만 분명히 밝힙니다.',
+        '- 6줄 이내로, 핵심 제안 2~3개와 그 이유, 예상 리스크 한 줄을 번호 목록으로 정리합니다.',
+        '- 마지막 줄에 이 안을 밀어붙일지 말지 한 문장으로 결론을 적습니다.'
+      ])
+      .join('\n');
+  }
+
+  function extractGemini(data) {
+    var cand = data && data.candidates && data.candidates[0];
+    if (!cand) return '';
+    var parts = (cand.content && cand.content.parts) || [];
+    var out = [];
+    parts.forEach(function (p) {
+      if (p && !p.thought && typeof p.text === 'string') out.push(p.text);
+    });
+    return out.join('\n').trim();
+  }
+
+  function extractOpenAI(data) {
+    var c = data && data.choices && data.choices[0];
+    var m = c && c.message;
+    if (!m) return '';
+    if (typeof m.content === 'string') return m.content.trim();
+    if (Array.isArray(m.content)) {
+      return m.content.map(function (p) { return p && typeof p.text === 'string' ? p.text : ''; }).join('').trim();
+    }
+    return '';
+  }
+
+  function apiErrorText(provider, status, data) {
+    var name = (PROVIDERS[provider] || {}).name || 'AI';
+    var apiMsg = '';
+    var reason = '';
+    var code = '';
+    try { apiMsg = data.error.message || ''; } catch (e) { apiMsg = ''; }
+    try { reason = data.error.details[0].reason || ''; } catch (e) { reason = ''; }
+    try { code = data.error.code || ''; } catch (e) { code = ''; }
+    if (status === 400 && /API_KEY_INVALID|API key not valid/i.test(reason + ' ' + apiMsg)) {
+      return 'Gemini API 키가 올바르지 않아요. 설정에서 키를 다시 확인해 주세요.';
+    }
+    if (status === 401 && (code === 'invalid_api_key' || /incorrect api key/i.test(apiMsg))) {
+      return 'OpenAI API 키가 올바르지 않아요. 설정에서 키를 다시 확인해 주세요.';
+    }
+    if (status === 401) return name + ' 인증에 실패했어요. 설정에서 키를 다시 확인해 주세요.';
+    if (status === 400) return '요청을 처리하지 못했어요.' + (apiMsg ? ' (' + apiMsg + ')' : '');
+    if (status === 403) return name + ' 키로 이 요청이 거부됐어요. 키 사용 설정과 지역 제한을 확인해 주세요.';
+    if (status === 404) return '이 모델을 찾을 수 없어요. 설정에서 다른 모델을 골라 주세요.';
+    if (status === 429) return name + ' 사용 한도를 넘었어요. 잠시 뒤 다시 시도해 주세요. (결제·크레딧 잔액도 확인해 보세요)';
+    if (status >= 500) return name + ' 서버가 잠시 바쁜 것 같아요. 조금 뒤 다시 시도해 주세요.';
+    return name + ' 요청이 실패했어요. (HTTP ' + status + ')' + (apiMsg ? ' ' + apiMsg : '');
+  }
+
+  async function callAI(provider, system, turns, maxTokens) {
+    var key = provKey(provider);
+    if (!key) throw new Error(((PROVIDERS[provider] || {}).name || 'AI') + ' 키를 먼저 연결해 주세요.');
+    var model = provModel(provider);
+    var limit = maxTokens || 2048;
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, 60000);
+    var res;
+    var data = null;
+    try {
+      if (provider === 'gemini') {
+        res = await fetch(PROVIDERS.gemini.api + encodeURIComponent(model) + ':generateContent', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: system }] },
+            contents: turns.map(function (t) {
+              return { role: t.role === 'assistant' ? 'model' : 'user', parts: [{ text: t.text }] };
+            }),
+            generationConfig: { maxOutputTokens: limit }
+          }),
+          signal: ctrl.signal
+        });
+      } else {
+        var messages = [{ role: 'system', content: system }];
+        turns.forEach(function (t) {
+          messages.push({ role: t.role === 'assistant' ? 'assistant' : 'user', content: t.text });
+        });
+        res = await fetch(PROVIDERS.openai.api + 'chat/completions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+          body: JSON.stringify({ model: model, messages: messages, max_completion_tokens: limit }),
+          signal: ctrl.signal
+        });
+      }
+      data = await res.json().catch(function () { return null; });
+    } catch (err) {
+      clearTimeout(timer);
+      if (err && err.name === 'AbortError') throw new Error('응답이 너무 늦어 취소했어요. 다시 시도해 주세요.');
+      throw new Error('네트워크에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.');
+    }
+    clearTimeout(timer);
+    if (!res.ok) throw new Error(apiErrorText(provider, res.status, data));
+    var text = provider === 'gemini' ? extractGemini(data) : extractOpenAI(data);
+    if (!text) {
+      var blocked = false;
+      try { blocked = !!(data.candidates[0].finishReason === 'SAFETY' || data.promptFeedback.blockReason); } catch (e) { blocked = false; }
+      if (blocked) throw new Error('이 내용은 ' + PROVIDERS[provider].name + ' 안전 정책에 따라 답변을 만들지 못했어요. 표현을 바꿔 보세요.');
+      throw new Error(PROVIDERS[provider].name + '가 빈 답변을 보냈어요. 모델을 바꾸거나 다시 시도해 주세요.');
+    }
+    return text;
+  }
+
+  function richText(s) {
+    return esc(s)
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/`([^`]+)`/g, '<code>$1</code>');
+  }
+
+  function fmtChatTime(ts) {
+    var d = new Date(ts);
+    var h = d.getHours();
+    var ampm = h < 12 ? '오전' : '오후';
+    var hh = h % 12 || 12;
+    return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + ampm + ' ' + hh + ':' + pad(d.getMinutes());
+  }
+
+  /* ---------------- chat (방별 · 상대별 1:1) ---------------- */
+  function chatTarget() {
+    var t = state.chatTargets && state.chatTargets[currentRoom];
+    return t || 'miro';
+  }
+
+  function chatMessages(room, target) {
+    if (!state.chats[room]) state.chats[room] = { miro: [], gemini: [], openai: [] };
+    if (!Array.isArray(state.chats[room][target])) state.chats[room][target] = [];
+    return state.chats[room][target];
+  }
+
+  function chatMsgHTML(m) {
+    var isUser = m.role === 'user';
+    return '<div class="chat-msg ' + (isUser ? 'user' : 'model') + '">' +
+      (isUser ? '' : '<span class="who">' + esc(m.who || 'AI') + '</span>') +
+      '<div class="chat-bubble">' + richText(m.text) + '</div>' +
+      '<span class="chat-time">' + esc(fmtChatTime(m.at)) + '</span>' +
+      '</div>';
+  }
+
+  function renderChat() {
+    var log = $('#chatLog');
+    if (!log) return;
+    var room = ROOMS[currentRoom];
+    var target = chatTarget();
+    var meta = targetMeta(target);
+    var provider = targetProvider(target);
+    var msgs = chatMessages(currentRoom, target);
+
+    var title = $('#chatTitle');
+    if (title) title.textContent = meta.name + '와 대화';
+    var sub = $('#geminiSub');
+    if (sub) {
+      sub.textContent = provider
+        ? room.name + ' 맥락으로 답해요 · ' + engineLabel(target, provider)
+        : room.name + ' · ' + meta.name + ' 연결 전';
+    }
+
+    $$('#chatChannels button').forEach(function (b) {
+      var t = b.getAttribute('data-target');
+      b.classList.toggle('is-active', t === target);
+      b.classList.toggle('is-off', !targetAvailable(t));
+      b.setAttribute('aria-pressed', t === target ? 'true' : 'false');
+    });
+
+    var setup = $('#chatSetup');
+    if (setup) setup.hidden = !!provider;
+    var setupTitle = $('#chatSetupTitle');
+    if (setupTitle) {
+      setupTitle.textContent = target === 'miro'
+        ? '미로 비서와 대화하려면 AI 엔진 키가 필요해요.'
+        : meta.name + ' 키를 연결하면 이 방에서 바로 대화할 수 있어요.';
+    }
+    var form = $('#chatForm');
+    if (form) form.hidden = !provider;
+    var fine = $('.chat-fine');
+    if (fine) fine.hidden = !provider;
+
+    var input = $('#chatInput');
+    if (input) input.placeholder = meta.name + '에게 물어보기 (' + room.name + ')';
+
+    if (!msgs.length) {
+      if (!provider) { log.innerHTML = ''; return; }
+      var suggests = CHAT_SUGGESTS[currentRoom] || [];
+      log.innerHTML = '<div class="chat-empty">' +
+        '<b>' + meta.icon + ' ' + esc(room.name) + '에서 ' + esc(meta.name) + '에게 무엇이든 물어보세요</b>' +
+        '<p>' + esc(meta.name) + '가 이 방의 맥락에 맞춰 답해 드려요.</p>' +
+        (suggests.length ? '<div class="chat-suggests">' + suggests.map(function (s) {
+          return '<button type="button" data-suggest="' + esc(s) + '">' + esc(s) + '</button>';
+        }).join('') + '</div>' : '') +
+        '</div>';
+    } else {
+      log.innerHTML = msgs.map(chatMsgHTML).join('');
+    }
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function showTyping(on) {
+    var log = $('#chatLog');
+    if (!log) return;
+    var el = $('#chatTyping');
+    if (!on) { if (el && el.parentNode) el.parentNode.removeChild(el); return; }
+    if (el) el.parentNode.removeChild(el);
+    el = document.createElement('div');
+    el.id = 'chatTyping';
+    el.className = 'chat-msg model typing';
+    el.innerHTML = '<span class="who">' + esc(targetMeta(chatTarget()).name) + '</span>' +
+      '<div class="chat-bubble"><i class="dot"></i><i class="dot"></i><i class="dot"></i></div>';
+    log.appendChild(el);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function showChatError(msg) {
+    var log = $('#chatLog');
+    if (!log) return;
+    var el = document.createElement('div');
+    el.className = 'chat-error';
+    el.textContent = msg;
+    log.appendChild(el);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function setChatBusy(on) {
+    var btn = $('#chatSend');
+    if (btn) { btn.disabled = on; btn.textContent = on ? '응답 중…' : '보내기'; }
+  }
+
+  function autoGrow(el) {
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight, 132) + 'px';
+  }
+
+  function pushChat(room, target, role, text, who) {
+    var list = chatMessages(room, target);
+    list.push({ id: uid(), role: role, text: text, who: who || '', at: Date.now() });
+    if (list.length > 80) list.splice(0, list.length - 80);
+    save();
+  }
+
+  async function sendChat() {
+    if (chatBusy) return;
+    var ta = $('#chatInput');
+    if (!ta) return;
+    var text = String(ta.value || '').trim();
+    if (!text) { ta.focus(); return; }
+    var target = chatTarget();
+    var provider = targetProvider(target);
+    if (!provider) { openAI(target === 'openai' ? 'openai' : target === 'gemini' ? 'gemini' : activeProv); toast('먼저 ' + targetMeta(target).name + '에 쓸 AI 키를 연결해 주세요 🔑'); return; }
+
+    var room = currentRoom;
+    pushChat(room, target, 'user', text);
+    ta.value = '';
+    autoGrow(ta);
+    chatBusy = true;
+    setChatBusy(true);
+    renderChat();
+    showTyping(true);
+
+    try {
+      var system = aiSystemPrompt(target, room);
+      var turns = chatMessages(room, target).slice(-14).filter(function (m) { return m.text; }).map(function (m) {
+        return { role: m.role === 'model' ? 'assistant' : 'user', text: m.text };
+      });
+      var reply = await callAI(provider, system, turns, 2048);
+      showTyping(false);
+      pushChat(room, target, 'model', reply, targetMeta(target).name);
+      bumpChatUsage();
+      if (currentRoom === room && chatTarget() === target) renderChat();
+    } catch (err) {
+      showTyping(false);
+      var msg = (err && err.message) || 'AI 요청이 실패했어요.';
+      if (currentRoom === room && chatTarget() === target) showChatError(msg); else toast(msg);
+    } finally {
+      chatBusy = false;
+      setChatBusy(false);
+    }
+  }
+
+  function clearChat() {
+    var room = ROOMS[currentRoom];
+    var target = chatTarget();
+    var list = chatMessages(currentRoom, target);
+    if (!list.length) { toast('지울 대화가 없어요'); return; }
+    if (!window.confirm(room.name + '의 ' + targetMeta(target).name + ' 대화를 모두 지울까요?')) return;
+    state.chats[currentRoom][target] = [];
+    save();
+    renderChat();
+    toast('대화를 지웠어요');
+  }
+
+  function bumpChatUsage() {
+    var item = null;
+    state.ai.items.forEach(function (it) { if (it.id === 'chat') item = it; });
+    if (!item) return;
+    if (item.value < item.max) item.value = Math.min(item.max, item.value + item.step);
+    save();
+    renderAI();
+    if (item.value >= item.max) toast('오늘 대화 요청 기록이 ' + item.max + '회를 채웠어요');
+  }
+
+  /* ---------------- 대회의실 안건 토론 ---------------- */
+  function setDebateBusy(on) {
+    var btn = $('#debateRun');
+    if (btn) { btn.disabled = on; btn.textContent = on ? '토론 중…' : '⚔️ 안건 토론 시작'; }
+  }
+
+  async function runDebate() {
+    if (debateBusy) return;
+    var ta = $('#debateInput');
+    var agenda = String((ta && ta.value) || '').trim();
+    if (!agenda) { if (ta) ta.focus(); toast('토론할 안건을 먼저 적어 주세요'); return; }
+    var avail = TARGETS.filter(function (t) { return targetAvailable(t.id); });
+    if (!avail.length) { openAI('gemini'); toast('먼저 AI 키를 하나 이상 연결해 주세요 🔑'); return; }
+
+    debateBusy = true;
+    debatePending = {};
+    state.debate = { id: uid(), agenda: agenda, at: Date.now(), answers: {} };
+    avail.forEach(function (t) { debatePending[t.id] = true; });
+    save();
+    renderDebate();
+    setDebateBusy(true);
+
+    var jobs = avail.map(function (t) {
+      var provider = targetProvider(t.id);
+      var turns = [{ role: 'user', text: '안건: ' + agenda }];
+      return callAI(provider, debateSystemPrompt(t.id), turns, 1200).then(function (text) {
+        state.debate.answers[t.id] = { text: text, model: provModel(provider), provider: provider, at: Date.now() };
+        debatePending[t.id] = false;
+        save();
+        bumpChatUsage();
+        renderDebate();
+      }).catch(function (err) {
+        state.debate.answers[t.id] = { error: (err && err.message) || '답변을 받지 못했어요.', model: provModel(provider), provider: provider, at: Date.now() };
+        debatePending[t.id] = false;
+        save();
+        renderDebate();
+      });
+    });
+
+    await Promise.all(jobs);
+    debateBusy = false;
+    setDebateBusy(false);
+    renderDebate();
+    toast(avail.length > 1 ? avail.length + '개 AI의 의견을 모았어요 ⚔️' : 'AI 의견을 받았어요 ⚔️');
+  }
+
+  function debateCardHTML(t, d, provider) {
+    var meta = t;
+    if (!provider) {
+      return '<article class="answer-card is-off">' +
+        '<header><span class="ai-chip">' + meta.icon + '</span><div><b>' + esc(meta.name) + '</b><small>미연결</small></div></header>' +
+        '<p class="answer-off">' + (t.id === 'miro'
+          ? 'Gemini 또는 ChatGPT 키를 연결하면 미로의 의견도 들을 수 있어요.'
+          : esc(meta.name) + ' 키를 연결하면 이 AI의 의견도 들을 수 있어요.') + '</p>' +
+        '<footer><button type="button" class="btn ghost small" data-open-settings="' + esc(t.id) + '">⚙️ 키 설정</button></footer>' +
+        '</article>';
+    }
+    var a = d.answers && d.answers[t.id];
+    var label = engineLabel(t.id, provider);
+    var head = '<header><span class="ai-chip">' + meta.icon + '</span><div><b>' + esc(meta.name) + '</b><small>' + esc(label) + '</small></div></header>';
+    if (debatePending[t.id]) {
+      return '<article class="answer-card is-pending">' + head +
+        '<div class="answer-body pending"><i class="dot"></i><i class="dot"></i><i class="dot"></i><span>의견을 정리하고 있어요</span></div>' +
+        '</article>';
+    }
+    if (!a) {
+      return '<article class="answer-card">' + head +
+        '<p class="answer-off">이번 토론에는 참여하지 않았어요.</p></article>';
+    }
+    if (a.error) {
+      return '<article class="answer-card is-error">' + head +
+        '<p class="answer-off">' + esc(a.error) + '</p>' +
+        '<footer><button type="button" class="btn ghost small" data-open-settings="' + esc(t.id) + '">⚙️ 설정 확인</button></footer>' +
+        '</article>';
+    }
+    var adopted = state.adopted.some(function (x) { return x.debateId === d.id && x.target === t.id; });
+    return '<article class="answer-card">' + head +
+      '<div class="answer-body">' + richText(a.text) + '</div>' +
+      '<footer><button type="button" class="adopt-btn' + (adopted ? ' is-done' : '') + '" data-adopt="' + esc(t.id) + '"' +
+      (adopted ? ' disabled' : '') + '>🏆 ' + (adopted ? '채택됨' : '최고의 안 채택') + '</button></footer>' +
+      '</article>';
+  }
+
+  function renderDebate() {
+    var wrap = $('#debateAnswers');
+    if (!wrap) return;
+    var availCount = TARGETS.filter(function (t) { return targetAvailable(t.id); }).length;
+    var pill = $('#debateReady');
+    if (pill) {
+      pill.textContent = availCount + ' / 3 연결';
+      pill.classList.toggle('is-on', availCount > 0);
+    }
+    var d = state.debate;
+    if (!d) {
+      wrap.innerHTML = '<div class="debate-empty"><b>아직 토론한 안건이 없어요</b>' +
+        (availCount ? '안건을 적고 [안건 토론 시작]을 눌러 보세요.' : '먼저 AI 키를 연결하면 Gemini · ChatGPT · 미로의 의견을 한 번에 모을 수 있어요.') +
+        '</div>';
+      renderAdopted();
+      return;
+    }
+    wrap.innerHTML = TARGETS.map(function (t) {
+      return debateCardHTML(t, d, targetProvider(t.id));
+    }).join('');
+    renderAdopted();
+  }
+
+  function adoptedToText(it) {
+    var meta = targetMeta(it.target);
+    return '[대회의실 · 최종 채택안]\n' +
+      '안건: ' + it.agenda + '\n' +
+      '채택: ' + meta.name + ' (' + (it.model || '') + ')\n' +
+      '일시: ' + it.when + '\n\n' +
+      it.text + '\n\n' +
+      '— 동연 AI 오피스에서 복사';
+  }
+
+  function adoptedWhen(ts) {
+    var d = new Date(ts);
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' +
+      pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+
+  function renderAdopted() {
+    var list = $('#adoptedList');
+    var box = $('#adoptedBox');
+    if (!list || !box) return;
+    var items = state.adopted.slice(0, 5);
+    box.hidden = !items.length;
+    if (!items.length) { list.innerHTML = ''; return; }
+    list.innerHTML = items.map(function (it, i) {
+      var meta = targetMeta(it.target);
+      return '<article class="adopted-item' + (i === 0 ? ' main' : '') + '">' +
+        '<div class="adopted-top">' +
+        '<span class="adopted-badge">' + meta.icon + ' ' + esc(meta.name) + ' · ' + esc(it.model || '') + '</span>' +
+        '<span class="adopted-time">' + esc(it.when) + '</span>' +
+        '<button type="button" class="btn ghost small" data-copy-adopted="' + esc(it.id) + '">📋 복사</button>' +
+        '<button type="button" class="del" data-del-adopted="' + esc(it.id) + '" aria-label="채택 기록 삭제">✕</button>' +
+        '</div>' +
+        '<p class="adopted-agenda">안건: ' + esc(it.agenda) + '</p>' +
+        '<div class="adopted-text">' + richText(it.text) + '</div>' +
+        '</article>';
+    }).join('');
+  }
+
+  function adoptAnswer(target) {
+    var d = state.debate;
+    if (!d || !d.answers || !d.answers[target] || d.answers[target].error) return;
+    var a = d.answers[target];
+    if (state.adopted.some(function (x) { return x.debateId === d.id && x.target === target; })) {
+      toast('이미 채택한 안이에요');
+      return;
+    }
+    state.adopted.unshift({
+      id: uid(),
+      debateId: d.id,
+      agenda: d.agenda,
+      target: target,
+      text: a.text,
+      model: a.model || '',
+      when: adoptedWhen(Date.now()),
+      at: Date.now()
+    });
+    if (state.adopted.length > 10) state.adopted.length = 10;
+    save();
+    renderDebate();
+    toast(targetMeta(target).name + '의 안을 최고의 안으로 채택했어요 🏆');
+  }
+
+  async function copyText(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (e) { /* fall through */ }
+    try {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-1000px';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      var ok = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return ok;
+    } catch (e) { return false; }
+  }
+
+  async function copyAdopted(id) {
+    var it = null;
+    state.adopted.forEach(function (x) { if (x.id === id) it = x; });
+    if (!it) return;
+    var ok = await copyText(adoptedToText(it));
+    toast(ok ? '복사했어요. 피클 앱에 붙여 넣어 보세요 📋' : '복사하지 못했어요. 내용을 길게 눌러 복사해 주세요');
+  }
+
+  async function copyLatestAdopted() {
+    if (!state.adopted.length) { toast('채택된 안건이 없어요'); return; }
+    var ok = await copyText(adoptedToText(state.adopted[0]));
+    toast(ok ? '가장 최근 채택안을 복사했어요 📋' : '복사하지 못했어요. 내용을 길게 눌러 복사해 주세요');
+  }
+
+  /* ---------------- 설정 모달 ---------------- */
+  function provFormModel(p) {
+    var sel = $('#' + p + 'Model');
+    var custom = $('#' + p + 'ModelCustom');
+    if (!sel) return '';
+    if (sel.value === '__custom') return String((custom && custom.value) || '').trim();
+    return sel.value;
+  }
+
+  function fillProvForm(p) {
+    var keyInput = $('#' + p + 'Key');
+    if (!keyInput) return;
+    keyInput.value = acfg[p].key || '';
+    keyInput.type = 'password';
+    var toggle = document.querySelector('[data-toggle="' + p + 'Key"]');
+    if (toggle) { toggle.setAttribute('aria-pressed', 'false'); toggle.textContent = '👁 보기'; }
+    var known = PROVIDERS[p].models.indexOf(acfg[p].model) >= 0;
+    var sel = $('#' + p + 'Model');
+    sel.value = known ? acfg[p].model : '__custom';
+    var custom = $('#' + p + 'ModelCustom');
+    custom.hidden = known;
+    custom.value = known ? '' : (acfg[p].custom || acfg[p].model || '');
+    var res = $('#' + p + 'TestResult');
+    if (res) { res.hidden = true; res.textContent = ''; res.className = 'test-result'; }
+  }
+
+  function switchProv(p) {
+    activeProv = p;
+    $$('#provTabs button').forEach(function (b) {
+      var on = b.getAttribute('data-prov') === p;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    $$('[data-prov-panel]').forEach(function (el) {
+      el.hidden = el.getAttribute('data-prov-panel') !== p;
+    });
+  }
+
+  function renderProviderStatus(p) {
+    var box = $('#' + p + 'StatusBox');
+    if (!box) return;
+    var txt = box.querySelector('[data-status-text]');
+    var has = !!provKey(p);
+    box.classList.toggle('is-on', has);
+    if (txt) txt.textContent = has
+      ? (PROVIDERS[p].name + ' 키 등록됨 · ' + maskKey(provKey(p)))
+      : PROVIDERS[p].name + ' 키가 아직 없어요';
+  }
+
+  function renderAIStatus() {
+    var any = hasAnyKey();
+    var dot = $('#aiDot');
+    if (dot) dot.hidden = !any;
+    var btn = $('#aiBtn');
+    if (btn) btn.classList.toggle('is-on', any);
+
+    var pill = $('#aiPill');
+    if (pill) {
+      pill.textContent = any ? '연결됨' : '키 없음';
+      pill.classList.toggle('is-on', any);
+    }
+    var txt = $('#aiConnectText');
+    if (txt) {
+      txt.textContent = (any ? 'AI가 연결돼 있어요. ' : '') +
+        'Gemini 또는 ChatGPT 키를 등록하면 회의실에서 대화하고 안건 토론을 열 수 있어요. 성공한 호출은 위의 \'대화 요청\' 카운터에 자동으로 +1 됩니다.';
+    }
+    var lbl = $('#aiModelLabel');
+    if (lbl) {
+      lbl.textContent = 'Gemini: ' + (provKey('gemini') ? provModel('gemini') : '미연결') +
+        ' · ChatGPT: ' + (provKey('openai') ? provModel('openai') : '미연결');
+    }
+    renderProviderStatus('gemini');
+    renderProviderStatus('openai');
+  }
+
+  function openAI(p) {
+    var modal = $('#aiModal');
+    if (!modal || !modal.hidden) return;
+    lastFocusEl = document.activeElement;
+    if (p) activeProv = p;
+    switchProv(activeProv);
+    fillProvForm('gemini');
+    fillProvForm('openai');
+    renderAIStatus();
+    modal.hidden = false;
+    setTimeout(function () {
+      var el = $('#' + activeProv + 'Key');
+      if (el && !modal.hidden) el.focus();
+    }, 60);
+  }
+
+  function closeAI() {
+    var modal = $('#aiModal');
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    if (lastFocusEl && typeof lastFocusEl.focus === 'function') {
+      try { lastFocusEl.focus(); } catch (e) { /* ignore */ }
+    }
+  }
+
+  function toggleKeyVisibility(btn) {
+    var id = btn.getAttribute('data-toggle');
+    var inp = document.getElementById(id);
+    if (!inp) return;
+    var show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+    btn.textContent = show ? '🙈 숨기기' : '👁 보기';
+  }
+
+  function saveAISettings() {
+    var next = {};
+    var missing = '';
+    Object.keys(PROVIDERS).forEach(function (p) {
+      var key = String(($('#' + p + 'Key') || {}).value || '').trim();
+      var model = provFormModel(p);
+      if (key && !model) missing = PROVIDERS[p].name;
+      next[p] = { key: key, model: model || PROVIDERS[p].defaultModel, custom: ($('#' + p + 'Model').value === '__custom' ? model : '') };
+    });
+    if (missing) { toast(missing + ' 모델을 골라 주세요'); return; }
+    var gained = [];
+    Object.keys(PROVIDERS).forEach(function (p) {
+      if (next[p].key && !acfg[p].key) gained.push(PROVIDERS[p].name);
+    });
+    acfg = next;
+    if (!saveAI()) { toast('이 브라우저에 저장하지 못했어요 (시크릿 모드일 수 있어요)'); return; }
+    renderAIStatus();
+    renderChat();
+    renderDebate();
+    closeAI();
+    if (gained.length) toast(gained.join(' · ') + ' 연결 완료 ✦');
+    else toast(hasAnyKey() ? 'AI 설정을 저장했어요 ✦' : '키를 모두 비웠어요');
+  }
+
+  function deleteProviderKey(p) {
+    if (!provKey(p)) { toast(PROVIDERS[p].name + ' 키가 없어요'); return; }
+    if (!window.confirm(PROVIDERS[p].name + ' API 키를 이 브라우저에서 삭제할까요? 대화 내역은 그대로 남아요.')) return;
+    acfg[p].key = '';
+    saveAI();
+    fillProvForm(p);
+    renderAIStatus();
+    renderChat();
+    renderDebate();
+    toast(PROVIDERS[p].name + ' 키를 삭제했어요');
+  }
+
+  function showTest(p, ok, msg) {
+    var out = $('#' + p + 'TestResult');
+    if (!out) return;
+    out.hidden = false;
+    out.textContent = msg;
+    out.className = 'test-result' + (ok === true ? ' ok' : ok === false ? ' err' : '');
+  }
+
+  async function testConnection(p) {
+    var key = String(($('#' + p + 'Key') || {}).value || '').trim();
+    var model = provFormModel(p);
+    var btn = document.querySelector('[data-test="' + p + '"]');
+    if (!key) { showTest(p, false, 'API 키를 먼저 입력해 주세요.'); return; }
+    if (!model) { showTest(p, false, '모델을 고르거나 모델 ID를 입력해 주세요.'); return; }
+    if (btn) { btn.disabled = true; btn.textContent = '확인 중…'; }
+    showTest(p, null, '연결을 확인하고 있어요…');
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, 30000);
+    try {
+      var url = p === 'gemini'
+        ? PROVIDERS.gemini.api + encodeURIComponent(model)
+        : PROVIDERS.openai.api + 'models/' + encodeURIComponent(model);
+      var headers = p === 'gemini' ? { 'x-goog-api-key': key } : { Authorization: 'Bearer ' + key };
+      var res = await fetch(url, { headers: headers, signal: ctrl.signal });
+      var data = await res.json().catch(function () { return null; });
+      clearTimeout(timer);
+      if (!res.ok) {
+        showTest(p, false, apiErrorText(p, res.status, data));
+      } else {
+        var name = '';
+        if (p === 'gemini') name = (data && data.displayName) || model;
+        else name = (data && data.id) || model;
+        showTest(p, true, '연결 성공! ' + name + ' 모델을 쓸 수 있어요. 저장하면 바로 대화할 수 있어요.');
+      }
+    } catch (err) {
+      clearTimeout(timer);
+      showTest(p, false, err && err.name === 'AbortError'
+        ? '응답이 없어요. 잠시 뒤 다시 시도해 주세요.'
+        : '네트워크에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = '연결 테스트'; }
+    }
+  }
+
   /* ---------------- notifications ---------------- */
   function updateBellBadge() {
     var unread = state.activity.filter(function (a) { return a.ts > state.lastRead; }).length;
@@ -850,6 +1753,9 @@
     renderLinks();
     renderCalendar();
     renderAI();
+    renderAIStatus();
+    renderChat();
+    renderDebate();
     renderLottoList();
     renderBell();
   }
@@ -1018,6 +1924,103 @@
       toast('저장한 번호를 삭제했어요');
     });
 
+    // AI 설정 · 1:1 채팅 · 안건 토론
+    var aiBtn = $('#aiBtn');
+    if (aiBtn) aiBtn.addEventListener('click', function () { openAI(activeProv); });
+    ['#geminiSettingsBtn', '#chatSetupBtn', '#aiSettingsBtn'].forEach(function (sel) {
+      var el = $(sel);
+      if (el) el.addEventListener('click', function () { openAI(activeProv); });
+    });
+    $('#aiClose').addEventListener('click', closeAI);
+    $('#aiCloseFooter').addEventListener('click', closeAI);
+    $('#aiModal').addEventListener('click', function (e) {
+      if (e.target.closest('[data-close-ai]')) closeAI();
+    });
+    $('#aiSave').addEventListener('click', saveAISettings);
+    $('#provTabs').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-prov]');
+      if (b) switchProv(b.getAttribute('data-prov'));
+    });
+    $$('.key-toggle').forEach(function (b) {
+      b.addEventListener('click', function () { toggleKeyVisibility(b); });
+    });
+    Object.keys(PROVIDERS).forEach(function (p) {
+      var del = document.querySelector('[data-delete="' + p + '"]');
+      if (del) del.addEventListener('click', function () { deleteProviderKey(p); });
+      var test = document.querySelector('[data-test="' + p + '"]');
+      if (test) test.addEventListener('click', function () { testConnection(p); });
+      var keyEl = $('#' + p + 'Key');
+      if (keyEl) keyEl.addEventListener('input', function () { renderProviderStatus(p); });
+      var sel = $('#' + p + 'Model');
+      if (sel) sel.addEventListener('change', function () {
+        var isCustom = this.value === '__custom';
+        $('#' + p + 'ModelCustom').hidden = !isCustom;
+        if (isCustom) $('#' + p + 'ModelCustom').focus();
+      });
+    });
+
+    $('#chatChannels').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-target]');
+      if (!b) return;
+      var t = b.getAttribute('data-target');
+      state.chatTargets[currentRoom] = t;
+      save();
+      renderChat();
+    });
+    $('#chatForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      sendChat();
+    });
+    $('#chatInput').addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !e.repeat) {
+        e.preventDefault();
+        sendChat();
+      }
+    });
+    $('#chatInput').addEventListener('input', function () { autoGrow(this); });
+    $('#geminiClear').addEventListener('click', clearChat);
+    $('#chatLog').addEventListener('click', function (e) {
+      var s = e.target.closest('[data-suggest]');
+      if (!s) return;
+      var ta = $('#chatInput');
+      if (!ta) return;
+      ta.value = s.getAttribute('data-suggest') || '';
+      autoGrow(ta);
+      ta.focus();
+    });
+
+    $('#debateForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      runDebate();
+    });
+    $('#debateInput').addEventListener('keydown', function (e) {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        e.preventDefault();
+        runDebate();
+      }
+    });
+    $('#debateAnswers').addEventListener('click', function (e) {
+      var adopt = e.target.closest('[data-adopt]');
+      if (adopt) { adoptAnswer(adopt.getAttribute('data-adopt')); return; }
+      var open = e.target.closest('[data-open-settings]');
+      if (open) {
+        var t = open.getAttribute('data-open-settings');
+        openAI(t === 'openai' ? 'openai' : 'gemini');
+      }
+    });
+    $('#adoptedCopy').addEventListener('click', copyLatestAdopted);
+    $('#adoptedList').addEventListener('click', function (e) {
+      var cp = e.target.closest('[data-copy-adopted]');
+      if (cp) { copyAdopted(cp.getAttribute('data-copy-adopted')); return; }
+      var del = e.target.closest('[data-del-adopted]');
+      if (!del) return;
+      var id = del.getAttribute('data-del-adopted');
+      state.adopted = state.adopted.filter(function (x) { return x.id !== id; });
+      save();
+      renderDebate();
+      toast('채택 기록을 지웠어요');
+    });
+
     // bell
     $('#bellBtn').addEventListener('click', function (e) {
       e.stopPropagation();
@@ -1035,7 +2038,7 @@
       if (!e.target.closest('#bellPop') && !e.target.closest('#bellBtn')) closeBell();
     });
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape') closeBell();
+      if (e.key === 'Escape') { closeBell(); closeAI(); }
     });
 
     // reset
@@ -1070,6 +2073,7 @@
 
   /* ---------------- init ---------------- */
   function init() {
+    loadAI();
     state = load();
     currentRoom = state.currentRoom;
     applyPrefs();
