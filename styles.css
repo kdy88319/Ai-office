@@ -182,7 +182,7 @@ html[data-motion="off"] .motion-btn .spark { animation: none; opacity: .45; }
 
 /* ---------------- tabs ---------------- */
 .tabs {
-  display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px;
+  display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px;
   margin: 12px 0 18px; padding: 8px;
   background: var(--card); border: 1px solid var(--line);
   border-radius: 20px; box-shadow: var(--shadow-sm);
@@ -1319,4 +1319,183 @@ input[id$="ModelCustom"] { margin-top: 2px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
   .bot-runner, .welcome-art, .orbs i, .live-dot, .motion-btn .spark { animation: none !important; }
+}
+
+/* =========================================================
+   접속 잠금 (lock screen)
+   ========================================================= */
+body.is-locked { overflow: hidden; }
+body.is-locked .orbs { opacity: .5; }
+.lock {
+  position: fixed; inset: 0; z-index: 200;
+  display: grid; place-items: center;
+  padding: 24px 16px calc(24px + env(safe-area-inset-bottom));
+  background:
+    radial-gradient(760px 460px at 20% -10%, var(--orb-a), transparent 62%),
+    radial-gradient(700px 420px at 100% 0%, var(--orb-b), transparent 58%),
+    linear-gradient(180deg, var(--page) 0%, var(--page-2) 100%);
+}
+.lock[hidden] { display: none !important; }
+.lock-card {
+  width: min(430px, 100%);
+  padding: 30px 26px 24px;
+  border-radius: 30px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: 0 24px 60px rgba(120, 80, 55, .18);
+  text-align: center;
+  animation: fadeUp .4s ease both;
+}
+.lock-mark {
+  width: 64px; height: 64px; margin: 0 auto 12px;
+  display: grid; place-items: center;
+  border-radius: 22px; font-size: 30px;
+  background: linear-gradient(140deg, var(--accent-soft), var(--card-2));
+  border: 1px solid var(--line-strong);
+}
+.lock-card h1 { margin: 0; font-size: 22px; letter-spacing: -.03em; }
+.lock-sub { margin: 6px 0 18px; font-size: 13.5px; color: var(--muted); }
+.lock-card form { text-align: left; }
+.lock-card .form-label { margin: 0 0 6px; font-size: 12px; }
+.lock-card input[type="password"], .lock-card input[type="text"] {
+  width: 100%; height: 46px; border-radius: 14px;
+  border: 1px solid var(--line-strong); background: var(--field);
+  color: var(--text); font: inherit; font-size: 15px; padding: 0 14px;
+  letter-spacing: .12em;
+}
+.lock-card input:focus { outline: 2px solid var(--ring); outline-offset: 1px; }
+.lock-remember {
+  display: flex; align-items: center; gap: 7px;
+  margin: 12px 0 14px; font-size: 12.5px; color: var(--muted); cursor: pointer;
+}
+.lock-remember input { width: 17px; height: 17px; accent-color: var(--accent); margin: 0; }
+.lock-remember span { font-size: 11.5px; opacity: .8; }
+.lock-btn { width: 100%; height: 48px; font-size: 15px; border-radius: 15px; }
+.lock-msg {
+  margin: 10px 0 0; padding: 9px 12px; border-radius: 12px;
+  font-size: 12.5px; font-weight: 700; color: #a8452f;
+  background: #fbeae5; border: 1px solid #f0c9bd;
+}
+.lock-note { margin: 16px 0 0; font-size: 11.5px; color: var(--muted); line-height: 1.55; }
+.lock-temp {
+  margin: 10px 0 0; padding: 8px 10px; border-radius: 12px;
+  font-size: 11.5px; font-weight: 700; color: #8a5a1e;
+  background: #fdf0d6; border: 1px solid #ecd39c;
+}
+
+/* =========================================================
+   암호화 자료실 (vault)
+   ========================================================= */
+.vault-head h2 { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.vault-lock-chip {
+  padding: 3px 10px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 800; letter-spacing: 0;
+  color: #4a6f8a; background: rgba(95, 145, 180, .14); border: 1px solid rgba(95, 145, 180, .38);
+}
+.vault-status {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 10px 14px; margin-bottom: 14px;
+  border-radius: 16px; background: var(--card-2); border: 1px solid var(--line);
+  font-size: 12px; color: var(--muted);
+}
+.vs-item { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; background: var(--card); border: 1px solid var(--line); }
+.vs-item b { color: var(--text); font-size: 12px; }
+.vs-item.is-on { color: #2f7d55; border-color: rgba(86, 196, 137, .4); background: rgba(86, 196, 137, .1); }
+.vs-actions { display: flex; gap: 6px; margin-left: auto; }
+.vault-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); gap: 16px; align-items: start; }
+.vault-add input[type="text"], .vault-add textarea, .vault-list-card input[type="search"] {
+  width: 100%; border: 1px solid var(--line-strong); border-radius: 14px;
+  background: var(--field); color: var(--text); font: inherit; font-size: 13.5px;
+  padding: 11px 13px; margin-bottom: 9px;
+}
+.vault-add textarea { resize: vertical; min-height: 96px; line-height: 1.55; }
+.vault-add input:focus, .vault-add textarea:focus, .vault-list-card input:focus { outline: 2px solid var(--ring); outline-offset: 1px; }
+.vault-drop {
+  display: grid; justify-items: center; gap: 4px;
+  padding: 22px 14px; margin-bottom: 10px;
+  border: 2px dashed var(--line-strong); border-radius: 18px;
+  background: var(--field); cursor: pointer;
+  transition: border-color .2s, background .2s, transform .15s;
+}
+.vault-drop:hover, .vault-drop:focus-visible { border-color: var(--accent-2); background: var(--card-2); outline: none; }
+.vault-drop.is-over { border-color: var(--accent); background: var(--accent-soft); transform: scale(1.01); }
+.vault-drop.is-reading { opacity: .7; }
+.vault-drop b { font-size: 13.5px; }
+.vault-drop small { font-size: 11.5px; color: var(--muted); }
+.vault-drop-icon { font-size: 26px; }
+.vault-pick {
+  display: flex; align-items: center; gap: 9px;
+  padding: 9px 11px; margin-bottom: 9px;
+  border-radius: 14px; background: var(--card-2); border: 1px solid var(--accent-2);
+}
+.vault-pick[hidden] { display: none !important; }
+.vp-icon { font-size: 17px; }
+.vp-main { flex: 1; min-width: 0; }
+.vp-main b { display: block; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vp-main small { font-size: 11.5px; color: var(--muted); }
+.vp-clear { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 15px; cursor: pointer; padding: 4px 6px; border-radius: 8px; }
+.vp-clear:hover { background: var(--field); color: var(--text); }
+.vault-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.vault-actions .btn { flex: 1 1 auto; }
+.vault-or { display: flex; align-items: center; gap: 10px; margin: 16px 0 12px; color: var(--muted); font-size: 11.5px; }
+.vault-or::before, .vault-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.vault-fine { margin-top: 14px; line-height: 1.6; }
+.vault-list { display: grid; gap: 9px; max-height: 560px; overflow: auto; padding-right: 2px; }
+.vault-empty { padding: 22px 8px; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.65; }
+.vault-empty b { display: block; color: var(--text); font-size: 14px; margin-bottom: 5px; }
+.vault-item { padding: 11px 12px; border-radius: 16px; background: var(--field); border: 1px solid transparent; transition: border-color .2s; }
+.vault-item:hover { border-color: var(--line-strong); }
+.vault-item.is-local { background: linear-gradient(140deg, var(--accent-soft), var(--field)); }
+.vault-item.is-bad { border-color: #f0c9bd; background: #fdf2ee; }
+.vi-head { display: flex; align-items: center; gap: 9px; }
+.vi-icon { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 10px; background: var(--card); font-size: 16px; border: 1px solid var(--line); }
+.vi-main { flex: 1; min-width: 0; }
+.vi-name { display: block; font-size: 13.5px; word-break: break-word; }
+.vi-main small { display: block; font-size: 11.5px; color: var(--muted); }
+.vi-chip { flex: none; padding: 2px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 800; color: #4a6f8a; background: rgba(95, 145, 180, .14); border: 1px solid rgba(95, 145, 180, .32); }
+.vi-chip.is-local { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-2); }
+.vi-chip.is-bad { color: #a8452f; background: #fbeae5; border-color: #f0c9bd; }
+.vi-actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.vi-actions .btn { padding: 5px 9px; font-size: 11.5px; }
+.vi-del { color: var(--danger) !important; }
+.vi-preview { margin-top: 9px; }
+.vi-preview pre {
+  margin: 0; padding: 11px 12px; max-height: 320px; overflow: auto;
+  border-radius: 12px; background: var(--card); border: 1px solid var(--line);
+  font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-word;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.vi-loading, .vi-error { margin: 0; padding: 10px 12px; border-radius: 12px; font-size: 12.5px; background: var(--card); color: var(--muted); }
+.vi-error { color: #a8452f; background: #fbeae5; }
+.chat-src.vault-src { color: #4a6f8a; background: rgba(95, 145, 180, .14); border-color: rgba(95, 145, 180, .4); }
+/* 설정 모달 — GitHub 토큰 */
+.gh-block { margin: 18px 0 4px; padding: 14px 15px; border-radius: 18px; border: 1px dashed var(--line-strong); background: var(--card-2); }
+.gh-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.gh-head h4 { margin: 0; font-size: 14px; }
+.gh-head .opt { font-size: 11px; font-weight: 600; color: var(--muted); }
+.gh-state { padding: 2px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; color: var(--muted); background: var(--card); border: 1px solid var(--line); }
+.gh-state.is-on { color: #2f7d55; border-color: rgba(86, 196, 137, .45); background: rgba(86, 196, 137, .12); }
+.gh-desc { margin: 0 0 10px; font-size: 12.5px; color: var(--muted); line-height: 1.55; }
+.gh-desc b { color: var(--text); }
+.gh-steps { margin: 8px 0 10px; padding-left: 20px; font-size: 12px; color: var(--muted); line-height: 1.65; }
+.gh-steps b { color: var(--text); }
+.gh-block .key-row input { font-size: 13px; }
+
+@media (max-width: 980px) {
+  .vault-grid { grid-template-columns: 1fr; }
+  .vault-list { max-height: none; }
+}
+@media (max-width: 600px) {
+  .lock-card { padding: 24px 18px 20px; border-radius: 24px; }
+  .vault-status { gap: 6px; padding: 9px 11px; }
+  .vs-actions { margin-left: 0; width: 100%; }
+  .vs-actions .btn { flex: 1; }
+  .vi-actions .btn { flex: 1 1 auto; }
+  .gh-block { padding: 12px; }
+}
+
+.vault-temp {
+  margin: 12px 0 0; padding: 9px 11px; border-radius: 12px;
+  font-size: 11.5px; font-weight: 700; line-height: 1.55; color: #8a5a1e;
+  background: #fdf0d6; border: 1px solid #ecd39c;
 }
