@@ -2011,7 +2011,7 @@
       if (!isNamed && (e.t === 't' || e.t === 'f') && intents[e.t]) gate += 100;
       if (!isNamed && gate < 300) return;
       if (base < 200) return;
-      var key = e.t + '|' + e.n + '|' + (e.c === undefined ? '' : e.c) + '|' + (e.mon ? 'x' : '');
+      var key = e.t + '|' + e.n + '|' + (e.c === undefined ? '' : e.c);
       if (seen[key]) return;
       seen[key] = 1;
       (isNamed ? named : partial).push({ e: e, score: score });
