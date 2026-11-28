@@ -114,6 +114,7 @@ AI_OFFICE_PASS='내-새-비밀번호' python3 tools/set_passcode.py
 오피스 안에서 미로(텔레그램 봇 `@miro_kdy88319_bot`, 비공개 그룹 `미로 비서실`)에게 바로 말을 걸 수 있습니다.
 
 - **잠금**: `💬 미로 채팅` 탭에 들어가면 비밀번호를 먼저 묻습니다(지금은 오피스와 같은 비밀번호). 틀리면 열리지 않고, `🔒 잠그기` 로 다시 잠글 수 있습니다.
+- **기억 범위**: 연 비밀번호는 그 탭 세션 동안만 `sessionStorage`(`ai_office_tg_session`)에 남습니다. `🔒 잠그기`, 헤더의 🔒(오피스 잠그기), 브라우저 종료 중 하나면 다시 물어봅니다.
 - **전송**: 보내면 브라우저가 `https://api.telegram.org/bot<TOKEN>/sendMessage` 로 설정 파일에 담긴 chat_id(미로 비서실)에 `[웹오피스] ` 접두사를 붙여 보냅니다. 보낸 말은 `localStorage`(`ai_office_tg_messages_v1`)에 남아 새로고침해도 보입니다.
 - **답장**: `data/telegram-history.enc.json`(같은 비밀번호로 암호화된 배열)을 30초마다 확인해 미로의 답장을 시간순으로 합쳐 보여 줍니다. 지금 파일은 빈 배열이며, 미로 쪽이 이 파일에 답장을 덧붙이면 화면에 나타납니다.
 - **토큰 보호**: 봇 토큰과 chat_id는 `data/telegram-config.enc.json` 에 **PBKDF2-SHA256(150,000회, 16바이트 salt) → AES-256-GCM(12바이트 IV)** 으로 암호화해 두고, 비밀번호를 넣었을 때만 브라우저 메모리에서 복호화합니다. 저장소에는 암호문(`{ v, alg, iter, salt, iv, ct }`)만 올라갑니다.
