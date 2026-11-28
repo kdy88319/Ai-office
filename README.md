@@ -14,11 +14,11 @@
 | 캘린더 | 월간 달력, 날짜별 일정 메모 추가/삭제 |
 | AI한도 | Gemini 연결 상태(비서 1·2·3별 모델)와 대화·이미지·크레딧 사용량 트래커, 사용 메모 |
 | 거상 | 거상 몬스터·아이템·스킬·맵·확률표 검색(클라이언트 원본 데이터 4.9MB), 비서에게 바로 묻기 |
-| 자료실 | 내 파일을 비밀번호로 암호화해 GitHub(`data/vault/`)에 보관, 미리보기·삭제, 비서 1·2·3이 자동 참고 |
+| 💬 미로 채팅 | 비밀번호로 잠근 텔레그램 채팅 — 보낸 말이 `미로 비서실`로 전달되고 최대 5분 안에 답장 |
 | 로또 | 1~45 중 6개 번호 추천, 최근 20개 자동 저장 |
 
 - 헤더에서 테마(기본 / 클레이)와 움직임 ON/OFF를 바꿀 수 있어요.
-- 헤더의 🔒 버튼으로 오피스를 바로 잠글 수 있고, 🔐 자료실 탭은 PC에서 두 칸으로 넓게 보입니다.
+- 헤더의 🔒 버튼으로 오피스를 바로 잠글 수 있고, 💬 미로 채팅 탭은 비밀번호를 넣어야 열립니다.
 - 알림 종을 누르면 최근 활동이 보여요.
 - 590px 폰부터 데스크톱까지 반응형으로 동작합니다.
 
@@ -34,10 +34,12 @@ data/
   gersang_skills.json    스킬 계수 1,506 + 몬스터 스킬 1,000 + 데미지 공식 1,194 + 부가 공식 86
   gersang_maps.json      맵 410개
   gersang_tables.json    강화·제작 확률표 22개 + 기타 획득 확률표 23개
+  telegram-config.enc.json  봇 토큰·chat_id (비밀번호로 암호화)
+  telegram-history.enc.json 최근 대화 기록 배열 (비밀번호로 암호화)
 tools/
   build_gersang.py   거상_통합정보.xlsx → data/gersang_*.json 변환 스크립트
   set_passcode.py    오피스 잠금 비밀번호(해시) 설정·확인
-  vault_tool.py      data/vault 암호문 풀기/만들기(검증·복구용)
+  telegram_crypto.py 미로 채팅 설정·대화 기록 암호화/복호화 도구
 assets/
   office-basic.png  기본 테마 오피스 배경
   office-basic.webp 기본 테마 배경(압축, 우선 로드)
@@ -94,7 +96,7 @@ assets/
 
 - 비밀번호는 `index.html` 의 `<meta name="ai-office-lock">` 에 **PBKDF2-SHA256(150,000회, 16바이트 salt) 해시**로만 저장됩니다. 평문은 저장소에 없습니다.
 - 확인한 비밀번호는 탭이 열려 있는 동안 `sessionStorage` 에, **이 기기에서 기억하기**를 체크한 경우에만 `localStorage` 에 보관됩니다.
-- 이 비밀번호는 **자료실 암호화 키**로도 쓰입니다. 잊으면 암호화한 자료를 복구할 수 없습니다.
+- 이 비밀번호는 **💬 미로 채팅 잠금** 열쇠로도 쓰입니다. 잊으면 채팅 설정 암호문을 열 수 없습니다.
 - 비밀번호를 정하거나 바꿀 때:
 
 ```
@@ -104,42 +106,41 @@ python3 tools/set_passcode.py --check '내-새-비밀번호'
 AI_OFFICE_PASS='내-새-비밀번호' python3 tools/set_passcode.py
 ```
 
-> 현재 저장소의 `index.html` 은 **실제 비밀번호(비TEMP)** 상태입니다. 잠금 화면의 테스트용 안내는 뜨지 않고 자료실 GitHub 업로드도 열려 있습니다.
-> 비밀번호를 바꾸려면 `tools/set_passcode.py` 로 새로 설정한 뒤 commit·push 하세요. `--temp` 로 만든 임시 상태에서는 자료실 업로드가 잠기고 잠금 화면에 안내가 뜹니다.
+> 현재 저장소의 `index.html` 은 **실제 비밀번호(비TEMP)** 상태입니다. 잠금 화면의 테스트용 안내는 뜨지 않습니다.
+> 비밀번호를 바꾸려면 `tools/set_passcode.py` 로 새로 설정한 뒤 commit·push 하고, `tools/telegram_crypto.py` 로 채팅 설정·기록 파일도 같은 비밀번호로 다시 만드세요.
 
-## 자료실 (암호화 저장)
+## 💬 미로 채팅 (텔레그램 연결)
 
-- **올리기**: 파일을 끌어다 놓거나 고르면 브라우저에서 글자를 읽습니다(TXT·MD·CSV·JSON·LOG·XLSX 등, 엑셀은 시트별 표로 변환). 또는 제목과 함께 노트를 붙여 넣습니다.
-- **암호화**: Web Crypto 의 PBKDF2-SHA256(100,000회, 16바이트 salt) → AES-256-GCM(12바이트 IV) 으로 `{ name, type, size, uploadedAt, textContent }` 를 암호화합니다. GitHub 에는 `{ v, alg, iter, salt, iv, ct }` 만 올라가고 파일명·내용은 암호문입니다.
-- **저장 위치**: `data/vault/<UTC시각>_<slug>_<id>.enc.json` + `data/vault/index.json`(각 자료의 이름·크기 메타데이터도 암호화).
-- **읽기**: 목록을 열면 index 를 받아 메모리에서 복호화해 이름을 보여 주고, 미리보기·비서 질문 때 해당 파일을 받아 복호화합니다. 올린 즉시 같은 브라우저에서는 바로 보입니다.
-- **이 기기에서만 열기**: GitHub 에 올리지 않고 브라우저 메모리에만 두는 자료(새로고침하면 사라짐).
-- **삭제**: index 와 암호문 파일을 GitHub 에서 함께 지웁니다.
-- **비서 참고**: 비서 1·2·3 과 대회의실에 질문하면 관련 자료를 찾아 시스템 프롬프트에 넣고, 답변에 `🔐 내 자료 n건 참고` 표시가 붙습니다.
-- 자료가 12건 이하이면 목록을 열 때 전부 미리 받아 두고, 그보다 많으면 질문과 이름이 맞는 자료부터 받습니다.
+오피스 안에서 미로(텔레그램 봇 `@miro_kdy88319_bot`, 비공개 그룹 `미로 비서실`)에게 바로 말을 걸 수 있습니다.
 
-### GitHub 개인 토큰 (한 번만)
+- **잠금**: `💬 미로 채팅` 탭에 들어가면 비밀번호를 먼저 묻습니다(지금은 오피스와 같은 비밀번호). 틀리면 열리지 않고, `🔒 잠그기` 로 다시 잠글 수 있습니다.
+- **전송**: 보내면 브라우저가 `https://api.telegram.org/bot<TOKEN>/sendMessage` 로 설정 파일에 담긴 chat_id(미로 비서실)에 `[웹오피스] ` 접두사를 붙여 보냅니다. 보낸 말은 `localStorage`(`ai_office_tg_messages_v1`)에 남아 새로고침해도 보입니다.
+- **답장**: `data/telegram-history.enc.json`(같은 비밀번호로 암호화된 배열)을 30초마다 확인해 미로의 답장을 시간순으로 합쳐 보여 줍니다. 지금 파일은 빈 배열이며, 미로 쪽이 이 파일에 답장을 덧붙이면 화면에 나타납니다.
+- **토큰 보호**: 봇 토큰과 chat_id는 `data/telegram-config.enc.json` 에 **PBKDF2-SHA256(150,000회, 16바이트 salt) → AES-256-GCM(12바이트 IV)** 으로 암호화해 두고, 비밀번호를 넣었을 때만 브라우저 메모리에서 복호화합니다. 저장소에는 암호문(`{ v, alg, iter, salt, iv, ct }`)만 올라갑니다.
+- **비밀번호 확인**: 복호화가 실패하면 AES-GCM 인증이 깨지므로 틀린 비밀번호로 판정합니다. 따로 해시를 두지 않습니다.
 
-자료실의 업로드·삭제에는 저장소 쓰기 권한이 필요합니다. AI 설정(✦) 안의 **GitHub 자료실 토큰**에 넣어 두세요.
+### 설정·기록 만들기
 
-1. [토큰 만들기](https://github.com/settings/tokens/new?scopes=repo&description=Dongyeon-AI-Office) 를 엽니다.
-2. Expiration(90일 권장)을 고르고 맨 아래 **Generate token** → `ghp_…` 토큰을 복사합니다.
-3. 오피스 설정에 붙여넣고 **연결 테스트** → **저장**.
+```
+# 봇 정보(JSON)에서 토큰·chat_id만 읽어 암호화
+AI_OFFICE_PASS='비밀번호' python3 tools/telegram_crypto.py make-config --source <봇정보.json>
 
-토큰은 이 브라우저의 `localStorage`(`ai_office_gh_token`)에만 저장되고, 필요 없어지면 GitHub 에서 폐기하거나 설정에서 삭제하면 됩니다.
+# 빈 대화 기록 만들기
+AI_OFFICE_PASS='비밀번호' python3 tools/telegram_crypto.py make-history
+
+# 미로 답장 덧붙이기 (중복은 자동으로 걸러지고 최근 200건만 유지)
+AI_OFFICE_PASS='비밀번호' python3 tools/telegram_crypto.py append --dir in --text '답장 내용'
+
+# 암호문 확인
+AI_OFFICE_PASS='비밀번호' python3 tools/telegram_crypto.py read data/telegram-history.enc.json
+```
 
 ### 보안상 알아 둘 점
 
-- 저장소(`kdy88319/Ai-office`)는 **공개**입니다. 잠금 화면은 화면을 가리는 장치이고, 저장소 원본은 누구나 받을 수 있습니다. 자료 보호는 **암호화**가 담당합니다.
-- 잠금 해시가 공개되므로 비밀번호는 **8자 이상, 다른 곳과 다른 것**을 쓰세요. 짧으면 대입 공격에 약합니다.
-- 비서에게 물으면 질문과 관련된 자료 내용이 **Gemini API 로 전송**됩니다. 무료 티어는 입력이 서비스 개선에 쓰일 수 있으니 정말 민감한 내용은 올리기 전에 한 번 더 판단해 주세요.
-- 엑셀 변환은 SheetJS 0.18.5(jsDelivr, 버전 고정)를 **Web Worker 안에서만** 불러옵니다. 작업자에는 페이지의 토큰·비밀번호가 보이지 않습니다. 인터넷이 없으면 CSV 로 저장해 올리면 됩니다.
-- 자료를 다시 꺼내야 할 때(미로가 대신 읽을 때)는:
-
-```
-python3 tools/vault_tool.py decrypt data/vault/index.json        # 목록(이름/크기)
-python3 tools/vault_tool.py decrypt data/vault/....enc.json --text # 본문
-```
+- 저장소(`kdy88319/Ai-office`)는 **공개**입니다. 잠금 화면은 가림막이고 보호는 **암호화**가 맡습니다. 비밀번호가 `qwer1234` 처럼 짧고 흔하면 암호문도 대입 공격에 약하니, **8자 이상 다른 곳과 다른 비밀번호**로 바꾸기를 권합니다.
+- 브라우저가 텔레그램 API를 직접 부르므로, 페이지를 열고 비밀번호를 아는 사람은 그 봇으로 메시지를 보낼 수 있습니다. 공용 PC에서는 쓰고 나서 `🔒 잠그기` 를 누르세요.
+- 봇 토큰이 유출된 것 같으면 텔레그램 `@BotFather` 에서 `/revoke` 로 새 토큰을 받고 `make-config` 로 파일을 다시 만드세요(이전 암호문은 무효).
+- 저장소에는 평문 토큰을 **절대** 커밋하지 않습니다. `data/telegram-*.enc.json` 은 암호문입니다.
 
 ## 로컬에서 보기
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f7efe4">
-<!-- 오피스 잠금·자료실 암호화 설정 — tools/set_passcode.py 로 실제 비밀번호를 넣은 뒤 배포하세요. -->
+<!-- 오피스 잠금·텔레그램 채팅 암호화 설정 — tools/set_passcode.py 로 실제 비밀번호를 넣은 뒤 배포하세요. -->
 <meta name="ai-office-lock" content="AIOL1:150000:xVls+HpMuakTmUznll614w==:JeEzy/CYvpFvHP3HoxVATzb8NNd9mNNVyEQGRcfJlvQ=">
 <title>동연 AI 오피스 · 미로 비서실</title>
 <meta name="description" content="동연님 전용 AI 오피스 — 본부 맵, 회의실, 지휘실, 라운지, 대시보드, 캘린더, AI 한도, 로또.">
@@ -35,7 +35,7 @@
       <button class="btn primary lock-btn" type="submit" id="lockBtn">오피스 열기</button>
       <p class="lock-msg" id="lockErr" role="alert" hidden></p>
     </form>
-    <p class="lock-note">🔒 이 비밀번호는 자료실 암호화 열쇠예요. 8자 이상으로 정하고, 잊으면 암호화한 자료를 복구할 수 없어요.</p>
+    <p class="lock-note">🔒 이 비밀번호는 💬 미로 채팅 잠금 열쇠도 돼요. 8자 이상으로 정하고, 잊으면 채팅 연결을 다시 열 수 없어요.</p>
     <p class="lock-temp" id="lockTemp" hidden>⚠️ 지금은 테스트용 임시 비밀번호로 잠겨 있어요. 실제 비밀번호로 바꾼 뒤 사용하세요.</p>
   </div>
 </div>
@@ -87,7 +87,7 @@
     <button type="button" class="tab-btn" data-tab="dashboard"><span aria-hidden="true">📊</span>대시보드</button>
     <button type="button" class="tab-btn" data-tab="calendar"><span aria-hidden="true">📅</span>캘린더</button>
     <button type="button" class="tab-btn" data-tab="gersang"><span aria-hidden="true">🎮</span>거상</button>
-    <button type="button" class="tab-btn" data-tab="vault"><span aria-hidden="true">🔐</span>자료실</button>
+    <button type="button" class="tab-btn" data-tab="chat"><span aria-hidden="true">💬</span>미로 채팅</button>
     <button type="button" class="tab-btn" data-tab="ai"><span aria-hidden="true">⚡</span>AI한도</button>
     <button type="button" class="tab-btn" data-tab="lotto"><span aria-hidden="true">🎯</span>로또</button>
   </nav>
@@ -385,70 +385,50 @@
       <div class="gs-results" id="gsResults" aria-live="polite"></div>
     </section>
 
-    <!-- ================= VAULT ================= -->
-    <section class="panel" data-panel="vault" aria-label="암호화 자료실">
-      <div class="page-head vault-head">
+    <!-- ================= MIRO CHAT (telegram) ================= -->
+    <section class="panel" data-panel="chat" aria-label="미로 채팅">
+      <div class="page-head tg-head">
         <div>
-          <h2>자료실 <span class="vault-lock-chip">🔐 암호화 보관</span></h2>
-          <p>파일을 오피스 비밀번호로 암호화해 GitHub에 보관하고, 비서 1·2·3이 질문에 맞춰 참고해요.</p>
+          <h2>미로 채팅 <span class="tg-lock-chip">🔒 비밀번호 잠금</span></h2>
+          <p>여기서 보낸 메시지가 텔레그램 미로 비서실로 전달돼요.</p>
         </div>
       </div>
 
-      <div class="vault-status" id="vaultStatus">
-        <span class="vs-item" title="브라우저에서 암호화한 뒤 전송합니다"><b>🔐 AES-256-GCM</b> · PBKDF2 10만 회</span>
-        <span class="vs-item" id="vaultGhState">GitHub 토큰 미연결</span>
-        <span class="vs-item" id="vaultCount">자료 0건</span>
-        <div class="vs-actions">
-          <button type="button" class="btn ghost small" id="vaultRefresh">↻ 새로고침</button>
-          <button type="button" class="btn ghost small" id="vaultGhBtn">⚙️ GitHub 토큰</button>
+      <div class="tg-gate" id="tgGate">
+        <div class="tg-gate-card">
+          <div class="tg-gate-mark" aria-hidden="true">🔒</div>
+          <h3>미로 채팅은 잠겨 있어요</h3>
+          <p>비밀번호를 넣으면 텔레그램 연결이 열려요. 비밀번호는 이 브라우저 안에서만 쓰고 어디에도 저장하지 않아요.</p>
+          <form id="tgForm" autocomplete="off">
+            <label class="form-label" for="tgPass">채팅 비밀번호</label>
+            <div class="key-row">
+              <input type="password" id="tgPass" placeholder="비밀번호" autocomplete="current-password" spellcheck="false" aria-describedby="tgGateErr">
+              <button type="button" class="btn ghost small key-toggle" id="tgShow" aria-pressed="false" aria-label="비밀번호 보기">👁 보기</button>
+            </div>
+            <button class="btn primary tg-open-btn" type="submit" id="tgOpen">채팅 열기</button>
+            <p class="lock-msg" id="tgGateErr" role="alert" hidden></p>
+          </form>
+          <p class="fine">🔐 봇 토큰은 비밀번호로 암호화해 저장소에 두고, 열 때만 이 브라우저 메모리에서 복호화해요.</p>
         </div>
       </div>
 
-      <div class="vault-grid">
-        <div class="card vault-add">
-          <div class="card-head">
-            <h3>➕ 새 자료</h3>
-            <span class="hint">PC에서 끌어다 놓아도 돼요</span>
+      <div class="tg-chat" id="tgChat" hidden>
+        <p class="tg-notice">💬 여기서 보내면 텔레그램 <b>미로 비서실</b>로 전송되며, 미로가 <b>최대 5분 안에</b> 확인해 답장합니다.</p>
+        <div class="tg-tools">
+          <span class="tg-state" id="tgState">연결됨</span>
+          <div class="tg-tools-actions">
+            <button type="button" class="btn ghost small" id="tgRefresh">↻ 새로고침</button>
+            <button type="button" class="btn ghost small" id="tgLock">🔒 잠그기</button>
           </div>
-
-          <div class="vault-drop" id="vaultDrop" tabindex="0" role="button" aria-label="파일 선택 또는 끌어다 놓기">
-            <span class="vault-drop-icon" aria-hidden="true">📄</span>
-            <b>파일을 끌어다 놓거나 눌러서 고르기</b>
-            <small>TXT · MD · CSV · JSON · LOG · XLSX — 글자로 읽어서 보관해요</small>
-          </div>
-          <input type="file" id="vaultFile" accept=".txt,.md,.markdown,.csv,.tsv,.json,.log,.yaml,.yml,.xml,.html,.htm,.srt,.xlsx,.xls,text/*,application/json" hidden>
-
-          <div class="vault-pick" id="vaultPick" hidden>
-            <span class="vp-icon" aria-hidden="true">📎</span>
-            <div class="vp-main"><b id="vaultPickName">파일</b><small id="vaultPickMeta"></small></div>
-            <button type="button" class="vp-clear" id="vaultPickClear" aria-label="선택한 파일 빼기">✕</button>
-          </div>
-
-          <div class="vault-actions">
-            <button type="button" class="btn primary" id="vaultUploadBtn">🔐 암호화해 올리기</button>
-            <button type="button" class="btn ghost" id="vaultLocalBtn">이 기기에서만 열기</button>
-          </div>
-
-          <div class="vault-or"><span>또는 직접 붙여넣기</span></div>
-
-          <input type="text" id="vaultNoteTitle" maxlength="80" placeholder="자료 제목 (예: 회의 정리 11월)" autocomplete="off">
-          <textarea id="vaultNoteText" rows="5" maxlength="200000" placeholder="노트·텍스트를 붙여 넣으세요"></textarea>
-          <div class="vault-actions">
-            <button type="button" class="btn primary" id="vaultNoteBtn">🔐 메모 암호화해 올리기</button>
-          </div>
-
-          <p class="vault-temp" id="vaultTempNote" hidden>⚠️ 지금은 테스트용 임시 비밀번호 상태예요. 실제 비밀번호를 설정하기 전에는 GitHub 업로드가 잠겨 있어요.</p>
-          <p class="fine vault-fine">🔒 암호화는 이 브라우저에서 끝나요. GitHub에는 암호문만 남고, 비밀번호 없이는 열 수 없어요. 비밀번호를 잊으면 복구할 수 없어요. 공개 저장소이므로 정말 민감한 파일은 ‘이 기기에서만 열기’를 쓰세요. 비서에게 물을 때는 질문과 관련된 자료 내용이 Gemini로 전송되고, 무료 티어는 입력이 서비스 개선에 쓰일 수 있어요.</p>
         </div>
 
-        <div class="card vault-list-card">
-          <div class="card-head">
-            <h3>🗄️ 내 자료</h3>
-            <span class="count-pill" id="vaultCountPill">0</span>
-          </div>
-          <input type="search" id="vaultSearch" placeholder="자료 이름으로 찾기" autocomplete="off" spellcheck="false">
-          <div class="vault-list" id="vaultList" aria-live="polite"></div>
-        </div>
+        <div class="chat-log tg-log" id="tgLog" role="log" aria-live="polite" aria-label="미로와의 대화"></div>
+
+        <form class="chat-form" id="tgSendForm">
+          <textarea id="tgInput" rows="1" maxlength="2000" placeholder="미로에게 보낼 메시지"></textarea>
+          <button type="submit" class="btn primary" id="tgSendBtn">보내기</button>
+        </form>
+        <p class="fine chat-fine">Enter 전송 · Shift+Enter 줄바꿈 · 보낸 메시지는 이 브라우저에 저장돼요. 답장은 미로가 확인하는 대로 여기와 텔레그램에 함께 남아요.</p>
       </div>
     </section>
 
@@ -531,7 +511,7 @@
 
   <footer class="foot">
     <p><b>동연 AI 오피스</b> · 미로 비서실</p>
-    <p class="fine">메모와 설정은 이 브라우저(localStorage)에만, 자료실 파일은 비밀번호로 암호화해 GitHub에 저장돼요.</p>
+    <p class="fine">메모와 설정은 이 브라우저(localStorage)에만, 미로 채팅의 텔레그램 연결 정보는 비밀번호로 암호화해 저장소에 둬요.</p>
     <button type="button" class="btn ghost small" id="resetAll">처음 상태로 되돌리기</button>
   </footer>
 </div>
@@ -574,34 +554,6 @@
     </div>
 
     <div class="assist-list" id="assistSettings"></div>
-
-    <div class="gh-block" id="ghBlock">
-      <div class="gh-head">
-        <h4>🗄️ GitHub 자료실 토큰 <span class="opt">암호화 파일 업로드용</span></h4>
-        <span class="gh-state" id="ghStatePill">미연결</span>
-      </div>
-      <p class="gh-desc">자료실에서 암호화한 파일을 <b>kdy88319/Ai-office</b> 저장소에 올리고 지울 때만 쓰여요. 한 번만 넣어 두면 돼요.</p>
-      <label class="form-label" for="ghToken">GitHub 개인 토큰 (PAT)</label>
-      <div class="key-row">
-        <input type="password" id="ghToken" placeholder="ghp_… 또는 github_pat_…" autocomplete="off" spellcheck="false">
-        <button type="button" class="btn ghost small key-toggle" data-toggle="ghToken" aria-pressed="false" aria-label="GitHub 토큰 보기">👁 보기</button>
-      </div>
-      <div class="key-links">
-        <a class="link-inline" href="https://github.com/settings/tokens/new?scopes=repo&amp;description=Dongyeon-AI-Office" target="_blank" rel="noopener noreferrer">🔑 토큰 만들기 (1분) ↗</a>
-        <span class="hint">Expiration 90일 권장 · repo 권한</span>
-      </div>
-      <ol class="gh-steps">
-        <li>위 링크를 열고 <b>Expiration</b>을 고른 뒤 맨 아래 <b>Generate token</b>을 누릅니다.</li>
-        <li><b>ghp_…</b>로 시작하는 토큰을 복사합니다. (창을 닫으면 다시 볼 수 없어요)</li>
-        <li>여기에 붙여넣고 <b>연결 테스트</b> → <b>저장</b>을 누릅니다.</li>
-      </ol>
-      <div class="prov-actions">
-        <button type="button" class="btn ghost small" data-test-gh>연결 테스트</button>
-        <button type="button" class="btn ghost small" data-delete-gh>토큰 삭제</button>
-      </div>
-      <p class="test-result" id="ghTestResult" hidden></p>
-      <p class="fine">토큰은 이 브라우저에만 저장되고, 저장소에는 암호화된 파일만 올라가요. 필요 없어지면 GitHub에서 바로 폐기할 수 있어요.</p>
-    </div>
 
     <p class="key-notice">🔒 키는 이 브라우저에만 저장되며 GitHub이나 외부 서버로 전송되지 않습니다. 공용 PC에서는 사용 후 삭제하세요.</p>
     <p class="miro-notice">🪄 비서 1·2·3은 모두 Gemini API로 답합니다. 한 키를 셋이 함께 쓰면 무료 한도도 함께 나눠 쓰게 되니, 한도가 아쉬우면 비서별 전용 키를 넣어 주세요. (실제 계정 조회·주문은 피클 앱에서 진행)</p>

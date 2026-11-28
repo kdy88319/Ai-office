@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "alg": "PBKDF2-AES-256-GCM",
+  "iter": 150000,
+  "salt": "EBmCX3dOgpmBGlgQCMOFWA==",
+  "iv": "MnEjHNzsJvm4RG9w",
+  "ct": "0sPH/u3OpbWP/M1NQwIlV6gyo4NLjFwX+QwuBqCWFwVDp/IUIvGwawAPhF97xCWIZZmOOt8Pi6rqyL9U+5fEWZLaE8EssoBCISR2cQXJwbtlD1ekjf8FArMOWd2pIQARGr16UUP9KSkDvQ=="
+}
