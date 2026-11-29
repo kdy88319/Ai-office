@@ -4036,6 +4036,7 @@
       if (!window.confirm('모든 메모와 설정을 처음 상태로 되돌릴까요? 되돌릴 수 없어요.')) return;
       state = defaultState();
       currentRoom = 'meeting';
+      if (STOCK_BASE.loaded && STOCK_BASE.payload) state.stock = stockPayloadToState(STOCK_BASE.payload);
       localStorage.removeItem(KEY);
       save();
       renderAll();
