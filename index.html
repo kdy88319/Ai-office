@@ -7,7 +7,7 @@
 <!-- 오피스 잠금·텔레그램 채팅 암호화 설정 — tools/set_passcode.py 로 실제 비밀번호를 넣은 뒤 배포하세요. -->
 <meta name="ai-office-lock" content="AIOL1:150000:xVls+HpMuakTmUznll614w==:JeEzy/CYvpFvHP3HoxVATzb8NNd9mNNVyEQGRcfJlvQ=">
 <title>동연 AI 오피스 · 미로 비서실</title>
-<meta name="description" content="동연님 전용 AI 오피스 — 본부 맵, 회의실, 지휘실, 라운지, 대시보드, 캘린더, AI 한도, 로또.">
+<meta name="description" content="동연님 전용 AI 오피스 — 본부 맵, 회의실, 지휘실, 라운지, 대시보드, 캘린더, 거상 DB, 주식 포트폴리오, AI 한도, 로또.">
 <meta property="og:title" content="동연 AI 오피스 · 미로 비서실">
 <meta property="og:description" content="본부 맵에서 봇들과 함께 일하고, 방마다 메모와 일정을 모아 두는 동연님 전용 오피스.">
 <meta property="og:type" content="website">
@@ -87,6 +87,7 @@
     <button type="button" class="tab-btn" data-tab="dashboard"><span aria-hidden="true">📊</span>대시보드</button>
     <button type="button" class="tab-btn" data-tab="calendar"><span aria-hidden="true">📅</span>캘린더</button>
     <button type="button" class="tab-btn" data-tab="gersang"><span aria-hidden="true">🎮</span>거상</button>
+    <button type="button" class="tab-btn" data-tab="stock"><span aria-hidden="true">📈</span>주식</button>
     <button type="button" class="tab-btn" data-tab="chat"><span aria-hidden="true">💬</span>미로 채팅</button>
     <button type="button" class="tab-btn" data-tab="ai"><span aria-hidden="true">⚡</span>AI한도</button>
     <button type="button" class="tab-btn" data-tab="lotto"><span aria-hidden="true">🎯</span>로또</button>
@@ -383,6 +384,156 @@
       </div>
 
       <div class="gs-results" id="gsResults" aria-live="polite"></div>
+    </section>
+
+    <!-- ================= STOCK PORTFOLIO ================= -->
+    <section class="panel" data-panel="stock" aria-label="주식 포트폴리오">
+      <div class="page-head stock-page-head">
+        <div>
+          <h2>주식 포트폴리오</h2>
+          <p>국내·미국 주식을 한 표에 모아 매입·평가 금액과 수익률을 보고, 30년 장기 배분과 견줘 보세요.</p>
+        </div>
+        <div class="stock-head-tools">
+          <span class="stock-privacy">🔒 이 브라우저에만 저장</span>
+          <button type="button" class="btn ghost small" id="stockDemoBtn" aria-pressed="false">👀 예시 보기</button>
+        </div>
+      </div>
+
+      <div class="stock-summary" id="stockSummary" aria-live="polite"></div>
+      <div class="stock-cash" id="stockCash" aria-live="polite"></div>
+
+      <div class="stock-layout">
+        <div class="card stock-main">
+          <div class="card-head stock-main-head">
+            <h3>📋 보유 종목 <span class="count-pill" id="stockCount">0</span></h3>
+            <div class="stock-fx">
+              <label for="stockFx">미국주식 환율</label>
+              <div class="stock-fx-field">
+                <span aria-hidden="true">$1 =</span>
+                <input type="number" id="stockFx" inputmode="decimal" min="1" step="0.1" placeholder="1380" aria-label="미국주식 원화 환율">
+                <span>원</span>
+              </div>
+            </div>
+          </div>
+          <div class="stock-table-wrap" id="stockTableWrap"></div>
+          <p class="stock-scroll-hint">← 표를 옆으로 밀면 수량·수익률까지 볼 수 있어요.</p>
+          <p class="fine">미국주식은 위 환율로 원화 환산해 합산해요. 현재가는 직접 적는 값이라 자동 시세와 다를 수 있어요.</p>
+        </div>
+
+        <div class="card stock-side stock-sticky">
+          <div class="card-head">
+            <h3>🥧 종목별 비중</h3>
+            <span class="count-pill" id="stockWeightCount">0</span>
+          </div>
+          <div class="alloc-bar" id="stockAllocBar" aria-hidden="true"></div>
+          <ul class="alloc-legend" id="stockAllocLegend"></ul>
+          <p class="fine">비중은 평가금액(원화 환산) 기준이에요.</p>
+        </div>
+      </div>
+
+      <div class="stock-layout even">
+        <div class="card stock-side">
+          <div class="card-head">
+            <h3>🌏 국내 · 해외 비중</h3>
+            <span class="count-pill" id="stockGeoPill">0</span>
+          </div>
+          <div class="alloc-bar" id="stockGeoBar" aria-hidden="true"></div>
+          <ul class="alloc-legend" id="stockGeoLegend"></ul>
+          <p class="fine">평가금액 기준이에요. 예수금은 빼고 주식만 계산했어요.</p>
+        </div>
+
+        <div class="card stock-side">
+          <div class="card-head">
+            <h3>🏷️ 섹터 · 테마</h3>
+            <span class="count-pill" id="stockSectorPill">0</span>
+          </div>
+          <div class="alloc-bar" id="stockSectorBar" aria-hidden="true"></div>
+          <ul class="alloc-legend" id="stockSectorLegend"></ul>
+          <p class="fine">게임·미디어/VFX·반도체/AI·미국지수처럼 묶어서 본 값이에요. 종목마다 분류를 바꿀 수 있어요.</p>
+        </div>
+      </div>
+
+      <form class="card stock-form" id="stockForm" autocomplete="off">
+        <div class="card-head">
+          <h3 id="stockFormTitle">➕ 종목 추가</h3>
+          <span class="stock-form-cur" id="stockFormCur">입력 단위 · 원</span>
+        </div>
+        <div class="stock-form-grid">
+          <label class="stock-field"><span>시장</span>
+            <select id="stockMarket">
+              <option value="kr">🇰🇷 국내 (원)</option>
+              <option value="us">🇺🇸 미국 (달러)</option>
+            </select>
+          </label>
+          <label class="stock-field"><span>종목명</span>
+            <input type="text" id="stockName" maxlength="40" placeholder="삼성전자" required>
+          </label>
+          <label class="stock-field"><span>티커</span>
+            <input type="text" id="stockTicker" maxlength="12" placeholder="005930 또는 NVDA" spellcheck="false">
+          </label>
+          <label class="stock-field"><span>분류</span>
+            <select id="stockSector">
+              <option value="게임">게임</option>
+              <option value="미디어·콘텐츠">미디어·콘텐츠</option>
+              <option value="VFX·미디어">VFX·미디어</option>
+              <option value="반도체·AI">반도체·AI</option>
+              <option value="인터넷·플랫폼">인터넷·플랫폼</option>
+              <option value="소프트웨어">소프트웨어</option>
+              <option value="자동차·모빌리티">자동차·모빌리티</option>
+              <option value="디스플레이">디스플레이</option>
+              <option value="우주·모빌리티">우주·모빌리티</option>
+              <option value="ETF·S&P500">ETF·S&P500</option>
+              <option value="ETF·나스닥100">ETF·나스닥100</option>
+              <option value="ETF·반도체">ETF·반도체</option>
+              <option value="ETF·배당커버드콜">ETF·배당커버드콜</option>
+              <option value="기타">기타</option>
+            </select>
+          </label>
+          <label class="stock-field"><span>수량</span>
+            <input type="number" id="stockQty" min="0" step="any" inputmode="decimal" placeholder="30">
+          </label>
+          <label class="stock-field"><span>평단가</span>
+            <input type="number" id="stockAvg" min="0" step="any" inputmode="decimal" placeholder="68000">
+          </label>
+          <label class="stock-field"><span>현재가</span>
+            <input type="number" id="stockPrice" min="0" step="any" inputmode="decimal" placeholder="74500">
+          </label>
+        </div>
+        <div class="form-row">
+          <span class="hint">수량·평단가·현재가는 숫자만 넣어 주세요. 미국주식은 달러로 적고 위 환율로 원화 환산해요.</span>
+          <div class="stock-form-actions">
+            <button type="button" class="btn ghost" id="stockCancel" hidden>취소</button>
+            <button type="submit" class="btn primary" id="stockSaveBtn">추가하기</button>
+          </div>
+        </div>
+      </form>
+
+      <div class="card stock-ref">
+        <div class="card-head">
+          <h3>🧭 30년 장기 참고 배분</h3>
+          <span class="status-pill" id="stockRefPill">참고용</span>
+        </div>
+        <p class="stock-ref-lead">미래를 맞히는 대신 오래 버티는 쪽으로 짠 예시 배분이에요. 총 평가금액 <b id="stockRefTotal">₩0</b> 을 이 비율로 나누면 아래 금액이 돼요. 맨 오른쪽은 지금 내 종목을 이 항목에 대략 맞춰 본 비중이에요.</p>
+        <div class="alloc-bar ref" id="stockRefBar" aria-hidden="true"></div>
+        <ul class="ref-list" id="stockRefList"></ul>
+        <p class="fine">※ 투자 권유가 아니라 공부용 예시예요. 세금·수수료·환율 변동은 빼고 계산했어요. 종목과 비중은 동연님이 직접 정하세요.</p>
+      </div>
+
+      <div class="card stock-tools-card">
+        <div class="card-head">
+          <h3>🔐 암호화 파일</h3>
+          <span class="status-pill" id="stockEncPill">보유 종목 0개</span>
+        </div>
+        <p class="stock-tools-desc">보유 종목은 이 브라우저에만 저장돼요. 다른 기기에서도 열려면 오피스 비밀번호로 암호화한 <code>portfolio.enc.json</code> 을 내려받아 저장소 <code>data/</code> 폴더에 올리면 돼요. 저장소가 공개여도 암호문만 올라가요.</p>
+        <div class="stock-tools-actions">
+          <button type="button" class="btn ghost small" id="stockExport">⬇️ 암호화 파일 내려받기</button>
+          <button type="button" class="btn ghost small" id="stockImport">⬆️ 암호화 파일에서 불러오기</button>
+          <button type="button" class="btn ghost small" id="stockRestore">↩️ 처음 암호화 데이터 복원</button>
+          <button type="button" class="btn ghost small" id="stockAsk">💬 비서에게 점검 맡기기</button>
+        </div>
+        <p class="fine stock-base" id="stockBaseStatus">암호화 파일 상태를 확인하는 중…</p>
+        <p class="fine" id="stockToolsMsg" hidden></p>
+      </div>
     </section>
 
     <!-- ================= MIRO CHAT (telegram) ================= -->
