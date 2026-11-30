@@ -432,6 +432,10 @@
     }
     if (p === 'api/miro/models') {
       var keyIn = String(body(init).key || keyNow()).trim();
+      if (!keyIn) {
+        return json({ ok: true, models: mergeModels(), source: 'static', live: 0, keySet: false, defaultModel: DEFAULT_MODEL,
+          error: 'Gemini API 키가 아직 없어요. 위 칸에 키를 넣고 다시 눌러 주세요.' });
+      }
       var got = await listModels(keyIn, true);
       return json({ ok: got.source === 'live' || !!got.models.length, models: got.models, source: got.source, error: got.error || '', live: got.live || 0, keySet: !!keyNow(), defaultModel: DEFAULT_MODEL });
     }

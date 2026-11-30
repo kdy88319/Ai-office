@@ -23,7 +23,9 @@ SALT_BYTES = 16
 HASH_BYTES = 32
 META_RE = re.compile(r'(<meta name="ai-office-lock" content=")([^"]*)(")')
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-INDEX = os.path.join(ROOT, 'index.html')
+# 마을 화면(index.html)과 주식·거상 오버레이에 쓰는 기존 화면(office.html)의 열쇠를 같이 바꾼다
+TARGETS = [os.path.join(ROOT, 'index.html'), os.path.join(ROOT, 'office.html')]
+INDEX = TARGETS[0]
 
 
 def make_config(passcode: str, temp: bool, iterations: int = ITER):
@@ -38,10 +40,16 @@ def make_config(passcode: str, temp: bool, iterations: int = ITER):
 
 
 def read_config():
-    with open(INDEX, encoding='utf-8') as f:
-        html = f.read()
-    m = META_RE.search(html)
-    return m.group(2) if m else None
+    for path in TARGETS:
+        try:
+            with open(path, encoding='utf-8') as f:
+                html = f.read()
+        except OSError:
+            continue
+        m = META_RE.search(html)
+        if m:
+            return m.group(2)
+    return None
 
 
 def parse_config(raw: str):
@@ -91,18 +99,27 @@ def main() -> int:
         return 2
 
     tag, content = make_config(passcode, args.temp, args.iterations)
-    with open(INDEX, encoding='utf-8') as f:
-        html = f.read()
-    if not META_RE.search(html):
-        print('index.html 에서 ai-office-lock meta 를 찾지 못했습니다.', file=sys.stderr)
+    changed = []
+    for path in TARGETS:
+        try:
+            with open(path, encoding='utf-8') as f:
+                html = f.read()
+        except OSError:
+            continue
+        if not META_RE.search(html):
+            continue
+        html = META_RE.sub(lambda m: m.group(1) + content + m.group(3), html, count=1)
+        with open(path, 'w', encoding='utf-8') as f:
+            f.write(html)
+        changed.append(os.path.basename(path))
+    if not changed:
+        print('index.html / office.html 에서 ai-office-lock meta 를 찾지 못했습니다.', file=sys.stderr)
         return 2
-    html = META_RE.sub(lambda m: m.group(1) + content + m.group(3), html, count=1)
-    with open(INDEX, 'w', encoding='utf-8') as f:
-        f.write(html)
     print('설정 완료: ' + content[:24] + '…')
     print('  - ' + ('테스트용(TEMP) 설정입니다. GitHub 업로드가 잠겨 있습니다.' if args.temp
                    else '실제 비밀번호로 설정했습니다. 기존에 TEMP로 올린 자료는 열 수 없습니다.'))
-    print('  - 다음: git add index.html && git commit -m "lock: 오피스 비밀번호 설정" && git push')
+    print('  - 바꾼 파일: ' + ', '.join(changed))
+    print('  - 다음: git add -A && git commit -m "lock: 오피스 비밀번호 설정" && git push')
     return 0
 
 

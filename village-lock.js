@@ -155,6 +155,13 @@
         }
       }
     });
+    // 대화창(#panel)이 열리면 위쪽 단추 줄을 잠시 숨긴다 (대화창이 오른쪽을 다 덮어 단추를 가리므로)
+    var panel = $('panel');
+    if (panel && typeof MutationObserver !== 'undefined') {
+      var syncPanel = function () { document.body.classList.toggle('panel-open', panel.classList.contains('open')); };
+      new MutationObserver(syncPanel).observe(panel, { attributes: true, attributeFilter: ['class'] });
+      syncPanel();
+    }
     var close = $('omClose'); if (close) close.onclick = closeOffice;
     var modal = $('omodal');
     if (modal) modal.addEventListener('mousedown', function (e) { if (e.target === modal) closeOffice(); });
