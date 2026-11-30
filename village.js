@@ -19,7 +19,7 @@ function short(s,n){s=clean(s);return s.length>n?s.slice(0,n-1)+'…':s}
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 // ---------- 지형 ----------
-// 위치는 코덱스 배경(art/background.png)에서 잰 비율. 배경을 바꾸면 여기만 다시 잰다
+// 위치는 코덱스 배경(art/background.webp)에서 잰 비율. 배경을 바꾸면 여기만 다시 잰다
 const FOUNT={x:0.503*W,y:0.47*H}, POND={x:0.49*W,y:0.83*H};
 const inPlaza=(x,y,k=1)=>((x-FOUNT.x)/62)**2+((y-FOUNT.y)/52)**2<k;
 const inPond=(x,y,k=1)=>((x-POND.x)/50)**2+((y-POND.y)/30)**2<k;
@@ -1457,7 +1457,7 @@ function bossText(t){
 
 
 // ---------- 코덱스 그림 (배경·주민) ----------
-const BG=new Image();BG.src='art/background.png';
+const BG=new Image();BG.src='art/background.webp';
 BG.onload=()=>{cv.style.imageRendering='auto'};
 let CAST={};const SPRITES={};
 // 그림 공방 상태: 세션↔캐릭터 짝, 그려 둔 캐릭터, 그리는 중인 일, 배경 버전. 10초마다 새로
@@ -1465,7 +1465,7 @@ let ART={cast:{},characters:[],jobs:{},bgVersion:0,artist:'',ownerName:'사장�
 async function pollArt(){
   try{
     const j=await (await fetch('/api/art')).json();
-    if(j.bgVersion!==ART.bgVersion&&j.bgVersion)BG.src='art/background.png?v='+j.bgVersion;
+    if(j.bgVersion!==ART.bgVersion&&j.bgVersion)BG.src='art/background.webp?v='+j.bgVersion;
     ART=j;CAST=j.cast||{};
     for(const k of new Set(Object.values(CAST)))loadSprite(k,(j.characters.find(c=>c.key===k)||{}).made);
     setOwner(j.ownerName||'사장님');
@@ -1473,7 +1473,7 @@ async function pollArt(){
   setTimeout(pollArt,10000);
 }
 pollArt();
-async function pollArtOnce(){try{const j=await (await fetch('/api/art')).json();if(j.bgVersion!==ART.bgVersion&&j.bgVersion)BG.src='art/background.png?v='+j.bgVersion;ART=j;CAST=j.cast||{}}catch(e){}}
+async function pollArtOnce(){try{const j=await (await fetch('/api/art')).json();if(j.bgVersion!==ART.bgVersion&&j.bgVersion)BG.src='art/background.webp?v='+j.bgVersion;ART=j;CAST=j.cast||{}}catch(e){}}
 function loadSprite(key,ver){
   if(SPRITES[key]&&SPRITES[key]._ver===ver)return;
   const sp={_ver:ver,_key:key};
@@ -1814,7 +1814,7 @@ function openArt(id){
 function openBackground(){
   const dlg=document.getElementById('confirm');
   dlg.innerHTML=`<div class="cbox" style="width:min(560px,94vw)"><h3>🖼 마을 배경</h3>
-    <img src="art/background.png?v=${ART.bgVersion||0}" style="width:100%;border-radius:8px;border:2px solid var(--line)">
+    <img src="art/background.webp?v=${ART.bgVersion||0}" style="width:100%;border-radius:8px;border:2px solid var(--line)">
     ${(ART.backgrounds||[]).length>1||(ART.backgrounds||[]).some(b=>b.from)?`<p style="font-size:12.5px;margin-top:8px"><b>배경 모음</b> — 눌러서 바꾸기</p><div class="bggrid">${(ART.backgrounds||[]).map(b=>`<button class="bgc${b.current?' on':''}" data-bg="${esc(b.id)}" title="${esc(b.name)}"><img src="art/backgrounds/${esc(b.id)}.png"><small>${esc(b.name)}</small>${b.current?'':`<i data-bgdel="${esc(b.id)}" title="모음에서 빼기">✕</i>`}</button>`).join('')}</div>`:''}
     <p style="font-size:12.5px;margin-top:8px"><b>내 그림으로 바꾸기</b> — 가로로 긴 그림 파일을 고르세요.</p>
     <label class="clip">🖼 그림 파일 고르기<input type="file" id="bgFile" accept="image/*" hidden></label>
