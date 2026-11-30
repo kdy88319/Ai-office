@@ -238,8 +238,13 @@
   }
 
   function turnsOf(id, limit) {
-    var list = chatOf(id).filter(function (m) { return m.who === 'boss' || m.who === 'agent'; });
-    return list.slice(-(limit || 12)).map(function (m) {
+    var list = chatOf(id).filter(function (m) {
+      if (m.who === 'boss') return true;
+      if (m.who === 'agent') return !/^⚠️\s*/.test(String(m.text || ''));
+      return false;
+    }).slice(-(limit || 12));
+    while (list.length && list[0].who !== 'boss') list.shift();
+    return list.map(function (m) {
       return { role: m.who === 'boss' ? 'user' : 'model', text: String(m.text || '').slice(0, 6000) };
     });
   }
@@ -275,9 +280,9 @@
     }
     clearTimeout(timer);
     if (!res.ok) throw new Error(apiErrorText(res.status, data));
+    var cand = ((data || {}).candidates || [{}])[0] || {};
     var text = extractText(data);
     if (!text) {
-      var cand = ((data || {}).candidates || [{}])[0] || {};
       if (cand.finishReason === 'SAFETY' || ((data || {}).promptFeedback || {}).blockReason) {
         throw new Error('이 내용은 Gemini 안전 정책에 따라 답변을 만들지 못했어요. 표현을 바꿔 보세요.');
       }
