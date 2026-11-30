@@ -131,7 +131,7 @@
     }[tab] || { t: '동연 AI 오피스', s: '' };
     if (title) title.textContent = info.t;
     if (sub) sub.textContent = info.s;
-    frame.src = 'office.html?v=20261130-3&tab=' + encodeURIComponent(tab) + '&embed=1';
+    frame.src = 'office.html?v=20261130-4&tab=' + encodeURIComponent(tab) + '&embed=1';
     modal.classList.add('open');
     modal.setAttribute('aria-hidden', 'false');
   }

@@ -419,7 +419,7 @@
           .then(function (j) { SCALES = j || {}; }).catch(function () { SCALES = {}; });
         SCALES = SCALES || {};
       }
-      return json({ cast: {}, characters: [], jobs: {}, scales: SCALES, bgVersion: 1, artist: '', ownerName: '사장님', backgrounds: [] });
+      return json({ cast: {}, characters: [], jobs: {}, scales: SCALES, bgVersion: 0, artist: '', ownerName: '사장님', backgrounds: [] });
     }
     if (p === 'api/history') {
       var id = q.id || '';
