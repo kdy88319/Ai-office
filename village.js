@@ -795,7 +795,7 @@ function renderPanel(){
   document.getElementById('pMeta').innerHTML=`<span class="pill" style="background:${pill[1]}">${pill[0]}</span>${a.inside?'':'<span class="pill" style="background:#8a7a9a">마을 밖</span>'}${a.native?'<span class="pill" style="background:#7b5fb8">웹에서 제미나이가 답함</span>':''}${a.engine==='codex'?'<span class="pill" style="background:#333">코덱스</span>':a.engine==='gemini'?'<span class="pill" style="background:#4a6fd8">제미나이</span>':''}${a.engine&&a.engine!=='claude'?'':esc(MODEL_NAMES[modelKey(a.model)]||a.model)}${a.effort?' · 노력도 '+esc(EFFORT_NAMES[a.effort]||a.effort):''} · ${a.turns}턴 · ${ago(a.lastActivityAt)}${a.queued?` · 대기 지시 ${a.queued}개`:''}${a.tokens&&a.tokens.week?`<br>🪙 토큰 오늘 <b>${kn(a.tokens.today)}</b> (출력 ${kn(a.tokens.todayOut)}) · 7일 <b>${kn(a.tokens.week)}</b> (출력 ${kn(a.tokens.weekOut)}) · 💰 ${moneyLine(a,true)}`:''}`;
   document.getElementById('pInfo').innerHTML=
     (a.miro?`<div class="irow"><span class="ik">${a.kind==='commander'?'🎖 사령탑':'🧩 담당 파트'}</span><span class="iv">${esc(a.role||'미정')}</span></div>`+
-      (a.kind==='assistant'?`<div class="irow"><span class="ik">🧠 모델</span><span class="iv">${esc(a.model||'기본 모델 따름')}</span></div>`:'')+
+      (a.kind==='assistant'?`<div class="irow"><span class="ik">🧠 모델</span><span class="iv">${esc(a.model==='auto'?'자동 (상위 모델 순차 폴백)':(a.model||'기본 모델 따름'))}${a.answeredBy?' · 마지막 답 '+esc(a.answeredBy):''}</span></div>`:'')+
       (a.instruction?`<div class="irow"><span class="ik">📜 지침</span><span class="iv">${esc(short(a.instruction,160))}</span></div>`:'')+
       `<div class="macts" style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 2px">`+
       `<button class="mini" data-mi="edit">✏️ 이름·담당·지침</button>`+

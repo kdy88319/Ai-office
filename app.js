@@ -1564,6 +1564,7 @@
   var DEBATE_MAX_TOKENS = 4096;
 
   var MODEL_OPTIONS = [
+    { id: 'auto', label: '자동 (상위 모델 순차 폴백) · 추천' },
     { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite · 무료 · 가장 빠름' },
     { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash · 무료 · 균형' },
     { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash · 무료 · 가장 똑똑' },
@@ -1575,21 +1576,21 @@
   var ASSISTANTS = [
     {
       id: 'a1', no: 1, name: '비서 1', role: '분석형', icon: '📊',
-      defaultModel: 'gemini-3.5-flash-lite', temp: 0.4,
+      defaultModel: 'auto', temp: 0.4,
       desc: '데이터와 논리로 장단점을 비교해요.',
       style: '근거와 숫자를 먼저 세우고 장단점을 나란히 비교한 뒤 결론을 냅니다.',
       view: '데이터와 논리, 장단점·근거 비교'
     },
     {
       id: 'a2', no: 2, name: '비서 2', role: '실행형', icon: '⚡',
-      defaultModel: 'gemini-3.6-flash', temp: 0.6,
+      defaultModel: 'auto', temp: 0.6,
       desc: '일정·비용·현실성을 따져 실행 계획을 세워요.',
       style: '결론을 먼저 말하고 단계별 실행 계획과 지금 할 첫 행동으로 정리합니다.',
       view: '실행 계획과 현실성, 비용·일정'
     },
     {
       id: 'a3', no: 3, name: '비서 3', role: '창의·정리형', icon: '🎨',
-      defaultModel: 'gemini-3.8-flash', temp: 0.9,
+      defaultModel: 'auto', temp: 0.9,
       desc: '새로운 관점과 대안을 내고 핵심을 정리해요.',
       style: '틀을 깨는 대안을 2~3개 제시하고 마지막에 핵심만 짧게 정리합니다.',
       view: '창의적 대안과 발상, 핵심 정리'
@@ -1631,6 +1632,13 @@
     var m = c.model === '__custom' ? c.custom : c.model;
     m = String(m || '').trim();
     return m || (assistById(id) || ASSISTANTS[0]).defaultModel;
+  }
+  /* 화면에 보여 줄 모델 이름 ('auto' = 상위 모델부터 차례로 시도) */
+  function modelName(m) {
+    m = String(m || '').trim();
+    if (!m) return '기본 모델 따름';
+    if (m === 'auto') return '자동 (상위 모델 순차 폴백)';
+    return m;
   }
   function assistAvailable(id) { return !!assistKey(id); }
   function availableAssistants() {
@@ -1681,6 +1689,15 @@
         custom: typeof src.custom === 'string' ? src.custom : ''
       };
     });
+    // 한 번만: 예전 기본값 그대로인 비서는 「자동(상위 모델 순차 폴백)」으로 올린다
+    var legacyDefault = { a1: 'gemini-3.5-flash-lite', a2: 'gemini-3.6-flash', a3: 'gemini-3.8-flash' };
+    var moved = false;
+    ASSISTANTS.forEach(function (a) {
+      var c = acfg[a.id] || {};
+      if (c.custom) return;
+      if (String(c.model || '') === legacyDefault[a.id]) { c.model = 'auto'; moved = true; }
+    });
+    if (moved) saveAI();
   }
 
   function saveAI() {
@@ -1774,51 +1791,24 @@
     return 'Gemini 요청이 실패했어요. (HTTP ' + status + ')' + (apiMsg ? ' ' + apiMsg : '');
   }
 
+  /* 제미나이 호출 — 상위 모델부터 차례로 시도하는 자동 폴백(gemini-cascade.js)
+     돌려주는 값: { text, model(실제로 답한 모델), tried, ms } */
   async function callGemini(key, model, system, turns, opts) {
     opts = opts || {};
     if (!key) throw new Error('Gemini 키를 먼저 연결해 주세요.');
-    var limit = opts.maxTokens || CHAT_MAX_TOKENS;
-    var ctrl = new AbortController();
-    var timer = setTimeout(function () { ctrl.abort(); }, 90000);
-    var res;
-    var data = null;
-    try {
-      res = await fetch(GEMINI_API + encodeURIComponent(model) + ':generateContent', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: system }] },
-          contents: turns.map(function (t) {
-            return { role: t.role === 'assistant' ? 'model' : 'user', parts: [{ text: t.text }] };
-          }),
-          generationConfig: {
-            maxOutputTokens: limit,
-            temperature: typeof opts.temperature === 'number' ? opts.temperature : 0.7
-          }
-        }),
-        signal: ctrl.signal
-      });
-      data = await res.json().catch(function () { return null; });
-    } catch (err) {
-      clearTimeout(timer);
-      if (err && err.name === 'AbortError') throw new Error('응답이 너무 늦어 취소했어요. 다시 시도해 주세요.');
-      throw new Error('네트워크에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.');
+    var gc = window.GeminiCascade;
+    if (!gc || typeof gc.call !== 'function') {
+      throw new Error('모델 자동 폴백 스크립트를 불러오지 못했어요. Ctrl + F5 로 새로고침한 뒤 다시 시도해 주세요.');
     }
-    clearTimeout(timer);
-    if (!res.ok) throw new Error(apiErrorText(res.status, data));
-    var text = extractGemini(data);
-    if (!text) {
-      var blocked = false;
-      try { blocked = !!(data.candidates[0].finishReason === 'SAFETY' || data.promptFeedback.blockReason); } catch (e) { blocked = false; }
-      if (blocked) throw new Error('이 내용은 Gemini 안전 정책에 따라 답변을 만들지 못했어요. 표현을 바꿔 보세요.');
-      throw new Error('Gemini가 빈 답변을 보냈어요. 모델을 바꾸거나 다시 시도해 주세요.');
-    }
-    var finish = '';
-    try { finish = data.candidates[0].finishReason || ''; } catch (e) { finish = ''; }
-    if (finish === 'MAX_TOKENS') {
-      text += '\n\n…(출력 한도에 닿아 답이 여기서 끊겼어요. “이어서”라고 말해 주시면 이어서 답할게요.)';
-    }
-    return text;
+    return await gc.call({
+      key: key,
+      model: String(model || 'auto'),
+      system: system,
+      contents: turns,
+      temperature: typeof opts.temperature === 'number' ? opts.temperature : 0.7,
+      maxTokens: opts.maxTokens || CHAT_MAX_TOKENS,
+      tag: '오피스'
+    });
   }
 
   function richText(s) {
@@ -1871,7 +1861,7 @@
     var sub = $('#geminiSub');
     if (sub) {
       sub.textContent = ready
-        ? room.name + ' 맥락 · ' + meta.role + ' · ' + assistModel(target)
+        ? room.name + ' 맥락 · ' + meta.role + ' · ' + modelName(assistModel(target))
         : room.name + ' · ' + meta.name + ' 연결 전';
     }
 
@@ -1980,12 +1970,12 @@
       var turns = chatMessages(room, target).slice(-20).filter(function (m) { return m.text; }).map(function (m) {
         return { role: m.role === 'model' ? 'assistant' : 'user', text: m.text };
       });
-      var reply = await callGemini(assistKey(target), assistModel(target), system, turns, {
+      var rep = await callGemini(assistKey(target), assistModel(target), system, turns, {
         maxTokens: CHAT_MAX_TOKENS,
         temperature: meta.temp
       });
       showTyping(false);
-      pushChat(room, target, 'model', reply, meta.name, gs ? gs.count : 0);
+      pushChat(room, target, 'model', rep.text, meta.name, gs ? gs.count : 0);
       bumpChatUsage();
       if (currentRoom === room && chatTarget() === target) renderChat();
     } catch (err) {
@@ -2049,8 +2039,8 @@
       var sys = debateSystemPrompt(a.id) + (gs ? '\n\n' + gs.text : '');
       return callGemini(assistKey(a.id), assistModel(a.id), sys, turns, {
         maxTokens: DEBATE_MAX_TOKENS, temperature: a.temp
-      }).then(function (text) {
-        state.debate.answers[a.id] = { text: text, model: assistModel(a.id), provider: 'gemini', at: Date.now(), src: gs ? gs.count : 0 };
+      }).then(function (rep) {
+        state.debate.answers[a.id] = { text: rep.text, model: rep.model || assistModel(a.id), provider: 'gemini', at: Date.now(), src: gs ? gs.count : 0 };
         debatePending[a.id] = false;
         save();
         bumpChatUsage();
@@ -2079,7 +2069,7 @@
         '</article>';
     }
     var ans = d.answers && d.answers[a.id];
-    var head = '<header><span class="ai-chip">' + a.icon + '</span><div><b>' + esc(a.name) + ' <span class="answer-role">' + esc(a.role) + '</span></b><small>' + esc(assistModel(a.id)) + (ans && ans.src ? ' · 🎮 거상 DB ' + ans.src + '건 참고' : '') + '</small></div></header>';
+    var head = '<header><span class="ai-chip">' + a.icon + '</span><div><b>' + esc(a.name) + ' <span class="answer-role">' + esc(a.role) + '</span></b><small>' + esc(modelName((ans && ans.model) || assistModel(a.id))) + (ans && ans.src ? ' · 🎮 거상 DB ' + ans.src + '건 참고' : '') + '</small></div></header>';
     if (debatePending[a.id]) {
       return '<article class="answer-card is-pending">' + head +
         '<div class="answer-body pending"><i class="dot"></i><i class="dot"></i><i class="dot"></i><span>의견을 정리하고 있어요</span></div>' +
@@ -2345,7 +2335,7 @@
       return '<li class="' + (ready ? 'is-on' : '') + '">' +
         '<span class="as-icon" aria-hidden="true">' + a.icon + '</span>' +
         '<b>' + esc(a.name) + '</b><span class="as-role">' + esc(a.role) + '</span>' +
-        '<span class="as-model">' + (ready ? esc(assistModel(a.id)) + (own ? ' · 전용 키' : '') : '미연결') + '</span>' +
+        '<span class="as-model">' + (ready ? esc(modelName(assistModel(a.id))) + (own ? ' · 전용 키' : '') : '미연결') + '</span>' +
         '</li>';
     }).join('');
   }
@@ -2371,9 +2361,9 @@
     var lbl = $('#aiModelLabel');
     if (lbl) {
       lbl.textContent = any
-        ? '비서 1: ' + (assistAvailable('a1') ? assistModel('a1') : '미연결') +
-          ' · 비서 2: ' + (assistAvailable('a2') ? assistModel('a2') : '미연결') +
-          ' · 비서 3: ' + (assistAvailable('a3') ? assistModel('a3') : '미연결')
+        ? '비서 1: ' + (assistAvailable('a1') ? modelName(assistModel('a1')) : '미연결') +
+          ' · 비서 2: ' + (assistAvailable('a2') ? modelName(assistModel('a2')) : '미연결') +
+          ' · 비서 3: ' + (assistAvailable('a3') ? modelName(assistModel('a3')) : '미연결')
         : '비서 1·2·3: 미연결';
     }
     renderAssistSummary();

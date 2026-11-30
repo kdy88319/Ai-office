@@ -17,10 +17,15 @@
   var GEMINI_API = 'https://generativelanguage.googleapis.com/v1beta/models/';
   var GEMINI_LIST = 'https://generativelanguage.googleapis.com/v1beta/models';
   var CHAT_MAX = 4096;
-  var DEFAULT_MODEL = 'gemini-2.5-flash';
+  var DEFAULT_MODEL = 'auto';        // 'auto' = 상위 모델부터 차례로 시도하는 자동 폴백
 
   var BASE_MODELS = [
-    { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash · 안정판 (추천)' },
+    { id: 'auto', label: '자동 (상위 모델 순차 폴백) · 추천' },
+    { id: 'gemini-4-hydrogen', label: 'Gemini 4 Hydrogen · 최상위' },
+    { id: 'gemini-4-neon', label: 'Gemini 4 Neon · 상위' },
+    { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash · 똑똑' },
+    { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite · 가볍게' },
+    { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash · 안정판' },
     { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro · 가장 똑똑' },
     { id: 'gemini-2.5-flash-lite', label: 'Gemini 2.5 Flash-Lite · 가장 가볍게' },
     { id: 'gemini-2.0-flash', label: 'Gemini 2.0 Flash · 무료 넉넉' },
@@ -35,19 +40,19 @@
     { key: 'miro', kind: 'commander', engine: 'miro', title: '미로', skin: 's_01', pos: { x: 300, y: 110 }, model: '', temp: 0.4,
       role: '사령탑 · 피클과 마을을 잇는 창구',
       instruction: '사장님의 지시를 받아 할 일을 정리하고 다섯 비서에게 나눠 맡길 계획을 세운다. 비서들의 보고를 모아 피클에게 넘길 짧은 보고문을 쓴다. 스스로 돈·주문·결제를 하지 않는다.' },
-    { key: 'b1', kind: 'assistant', engine: 'gemini', title: '비서 1', skin: 's_08', pos: { x: 150, y: 70 }, model: 'gemini-2.5-flash-lite', temp: 0.4,
+    { key: 'b1', kind: 'assistant', engine: 'gemini', title: '비서 1', skin: 's_08', pos: { x: 150, y: 70 }, model: 'auto', temp: 0.4,
       role: '담당 미정 (사장님이 정해 줄 자리)',
       instruction: '아직 담당 파트가 정해지지 않았다. 지시받은 일을 근거와 숫자로 정리하고, 장단점을 나란히 놓은 뒤 결론을 낸다. 모르면 모른다고 말한다.' },
-    { key: 'b2', kind: 'assistant', engine: 'gemini', title: '비서 2', skin: 's_04', pos: { x: 400, y: 62 }, model: 'gemini-2.5-flash', temp: 0.6,
+    { key: 'b2', kind: 'assistant', engine: 'gemini', title: '비서 2', skin: 's_04', pos: { x: 400, y: 62 }, model: 'auto', temp: 0.6,
       role: '담당 미정 (사장님이 정해 줄 자리)',
       instruction: '아직 담당 파트가 정해지지 않았다. 결론을 먼저 말하고 단계별 실행 계획과 지금 바로 할 첫 행동으로 정리한다.' },
-    { key: 'b3', kind: 'assistant', engine: 'gemini', title: '비서 3', skin: 's_05', pos: { x: 118, y: 210 }, model: 'gemini-2.5-flash', temp: 0.9,
+    { key: 'b3', kind: 'assistant', engine: 'gemini', title: '비서 3', skin: 's_05', pos: { x: 118, y: 210 }, model: 'auto', temp: 0.9,
       role: '담당 미정 (사장님이 정해 줄 자리)',
       instruction: '아직 담당 파트가 정해지지 않았다. 틀을 깨는 대안을 2~3개 내고 마지막에 핵심만 짧게 정리한다.' },
-    { key: 'b4', kind: 'assistant', engine: 'gemini', title: '비서 4', skin: 's_07', pos: { x: 412, y: 212 }, model: 'gemini-2.5-flash', temp: 0.5,
+    { key: 'b4', kind: 'assistant', engine: 'gemini', title: '비서 4', skin: 's_07', pos: { x: 412, y: 212 }, model: 'auto', temp: 0.5,
       role: '담당 미정 (사장님이 정해 줄 자리)',
       instruction: '아직 담당 파트가 정해지지 않았다. 확인이 필요한 사실은 확인 방법과 함께 적고, 확인하지 않은 값을 사실처럼 쓰지 않는다.' },
-    { key: 'b5', kind: 'assistant', engine: 'gemini', title: '비서 5', skin: 's_10', pos: { x: 332, y: 268 }, model: 'gemini-2.5-flash', temp: 0.7,
+    { key: 'b5', kind: 'assistant', engine: 'gemini', title: '비서 5', skin: 's_10', pos: { x: 332, y: 268 }, model: 'auto', temp: 0.7,
       role: '담당 미정 (사장님이 정해 줄 자리)',
       instruction: '아직 담당 파트가 정해지지 않았다. 긴 글을 짧게 줄이고, 사장님이 바로 쓸 수 있는 문장으로 다듬는다.' }
   ];
@@ -63,12 +68,12 @@
   /* ---------------- 저장소 ---------------- */
   function nid(key) { return 'native_miro_' + key; }
   function blank() {
-    var st = { v: 1, residents: {}, chats: {}, settings: { key: '', model: DEFAULT_MODEL, temp: 0.7 }, hiddenIds: [] };
+    var st = { v: 2, residents: {}, chats: {}, settings: { key: '', model: DEFAULT_MODEL, temp: 0.7 }, hiddenIds: [] };
     DEFAULTS.forEach(function (d, i) {
       st.residents[nid(d.key)] = {
         id: nid(d.key), kind: d.kind, engine: d.engine, title: d.title, role: d.role,
         instruction: d.instruction, skin: d.skin, pos: { x: d.pos.x, y: d.pos.y, free: true },
-        model: d.model, temp: d.temp, parent: d.kind === 'assistant' ? nid('miro') : '',
+        model: d.model || 'auto', temp: d.temp, parent: d.kind === 'assistant' ? nid('miro') : '',
         created: Date.now() + i, archived: false, lastAt: 0
       };
     });
@@ -94,6 +99,17 @@
       if (!r.skin) r.skin = d.residents[id].skin;
       if (r.kind === 'commander') r.parent = '';
     });
+    // 한 번만: 예전에 비서마다 박아 둔 모델(한 모델에 묶여 멈추던 원인)을 「자동」으로 올린다
+    if (!S.v || S.v < 2) {
+      var was = { b1: 'gemini-2.5-flash-lite', b2: 'gemini-2.5-flash', b3: 'gemini-2.5-flash', b4: 'gemini-2.5-flash', b5: 'gemini-2.5-flash' };
+      Object.keys(was).forEach(function (k) {
+        var rr = S.residents[nid(k)];
+        if (rr && String(rr.model || '') === was[k]) rr.model = 'auto';
+      });
+      if (!normModel(S.settings.model) || String(S.settings.model) === 'gemini-2.5-flash') S.settings.model = 'auto';
+      S.v = 2;
+      save();
+    }
     return S;
   }
   function save() {
@@ -108,9 +124,9 @@
   function get(id) { return load().residents[id] || null; }
   function commander() { return residents().filter(function (r) { return r.kind === 'commander'; })[0] || null; }
   function chatOf(id) { var st = load(); return st.chats[id] = st.chats[id] || []; }
-  function push(id, who, text) {
+  function push(id, who, text, via) {
     var list = chatOf(id);
-    list.push({ who: who, text: String(text || ''), at: new Date().toISOString() });
+    list.push({ who: who, text: String(text || ''), at: new Date().toISOString(), via: String(via || '') });
     if (list.length > 200) list.splice(0, list.length - 200);
     var r = get(id); if (r) r.lastAt = Date.now();
     save();
@@ -257,39 +273,28 @@
     return out.join('\n').trim();
   }
 
+  function liveModelIds() {
+    return (MODELS.list || []).map(function (m) { return m && m.id; }).filter(function (id) { return id && id !== 'auto'; });
+  }
+
+  /* 제미나이 호출 — 상위 모델부터 차례로 시도하는 자동 폴백(gemini-cascade.js)
+     돌려주는 값: { text, model(실제로 답한 모델), tried, ms } */
   async function callGemini(key, model, system, turns, temp) {
     if (!key) throw new Error('Gemini API 키가 아직 없어요. 「⚙ 미로 설정」에서 키를 한 번 넣어 주세요.');
-    var ctrl = new AbortController();
-    var timer = setTimeout(function () { ctrl.abort(); }, 90000);
-    var res, data = null;
-    try {
-      res = await fetch(GEMINI_API + encodeURIComponent(model || DEFAULT_MODEL) + ':generateContent', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify({
-          systemInstruction: { parts: [{ text: system }] },
-          contents: turns.map(function (t) { return { role: t.role, parts: [{ text: t.text }] }; }),
-          generationConfig: { maxOutputTokens: CHAT_MAX, temperature: typeof temp === 'number' ? temp : 0.7 }
-        }),
-        signal: ctrl.signal
-      });
-      data = await res.json().catch(function () { return null; });
-    } catch (err) {
-      clearTimeout(timer);
-      throw new Error(err && err.name === 'AbortError' ? '응답이 너무 늦어 취소했어요. 다시 시도해 주세요.' : '네트워크에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.');
+    var gc = window.GeminiCascade;
+    if (!gc || typeof gc.call !== 'function') {
+      throw new Error('모델 자동 폴백 스크립트를 불러오지 못했어요. Ctrl + F5 로 새로고침한 뒤 다시 시도해 주세요.');
     }
-    clearTimeout(timer);
-    if (!res.ok) throw new Error(apiErrorText(res.status, data));
-    var cand = ((data || {}).candidates || [{}])[0] || {};
-    var text = extractText(data);
-    if (!text) {
-      if (cand.finishReason === 'SAFETY' || ((data || {}).promptFeedback || {}).blockReason) {
-        throw new Error('이 내용은 Gemini 안전 정책에 따라 답변을 만들지 못했어요. 표현을 바꿔 보세요.');
-      }
-      throw new Error('Gemini가 빈 답변을 보냈어요. 모델을 바꾸거나 다시 시도해 주세요.');
-    }
-    if (cand.finishReason === 'MAX_TOKENS') text += '\n\n…(출력 한도에 닿아 답이 여기서 끊겼어요. “이어서”라고 말해 주시면 이어서 답할게요.)';
-    return text;
+    return await gc.call({
+      key: key,
+      model: normModel(model) || 'auto',
+      system: system,
+      contents: turns,
+      temperature: typeof temp === 'number' ? temp : 0.7,
+      maxTokens: CHAT_MAX,
+      liveIds: liveModelIds(),
+      tag: '마을'
+    });
   }
 
   async function worker(id, gen) {
@@ -302,23 +307,16 @@
         model = normModel(load().settings.model) || DEFAULT_MODEL;
       }
       var temp = typeof rec.temp === 'number' ? rec.temp : load().settings.temp;
-      var answer;
+      var answer, via = '';
       try {
-        answer = await callGemini(key, model, systemPrompt(rec), turnsOf(id), temp);
+        var got = await callGemini(key, model, systemPrompt(rec), turnsOf(id), temp);
+        answer = got.text;
+        via = got.model || '';
       } catch (e) {
-        var msg = String(e.message || e);
-        var base = normModel(load().settings.model) || DEFAULT_MODEL;
-        if (/모델을 찾을 수 없어요/.test(msg) && model !== base) {
-          try {
-            answer = '⚠️ 이 비서에 잡혀 있는 \u2018' + model + '\u2019 모델을 이 키로는 쓸 수 없어서, 기본 모델 \u2018' + base + '\u2019 로 답했어요. 「⚙ 미로 설정」에서 모델을 다시 골라 주세요.\n\n' +
-              await callGemini(key, base, systemPrompt(rec), turnsOf(id), temp);
-          } catch (e2) { answer = '⚠️ ' + String(e2.message || e2); }
-        } else {
-          answer = '⚠️ ' + msg;
-        }
+        answer = '⚠️ ' + String(e.message || e);
       }
       if (GEN[id] !== gen) { if (WORK[id]) delete WORK[id]; return; }   // ⚡ 지금 보내기로 새 차례가 시작됨
-      push(id, 'agent', answer);
+      push(id, 'agent', answer, via);
       var q = QUEUE[id] || [];
       if (q.length) { q.shift(); gen = ++GEN[id]; WORK[id] = true; continue; }
       delete WORK[id];
@@ -355,6 +353,7 @@
         summary: first.slice(0, 120), statusCategory: '',
         needsAction: need,
         lastActivityAt: r.lastAt || r.created,
+        answeredBy: (last && last.via) || '',
         turns: chat.filter(function (m) { return m.who === 'agent'; }).length,
         working: working, queued: (QUEUE[r.id] || []).length, tokens: null,
         speech: last ? String(last.text || '').slice(0, 400) : '',
